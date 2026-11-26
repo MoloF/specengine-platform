@@ -686,6 +686,37 @@ Then, the same day: "you can start executing, to the end". The main session runs
 
 Each slice adds a soak row (ADR-0086).
 
+#### Owner's word, 2026-11-26: what development needs
+
+**His thesis**, in chat, in Russian; this is a translation: all development now goes with AI, so writing code is not the problem; the problem is taking decisions that shape the future and learning from mistakes. Everything rests on one developer's context and how it reaches the others, so 10 or 100 developers on undivided domains bring chaos, not speed. Gamedev parallelises by department; product development must split by domain. SpecEngine was meant for exactly this: close work with AI, decisions, documentation as the primary approach. He wants it for his NestJS + Nx work monorepo too (a consumer project, unnamed here), where decisions float during a task, drown in discussion and are lost once it closes.
+
+**The research he asked for** (the main session, 2026-11-26; surveys and papers of 2025-2026) found the industry naming the same pains: verification, not generation, as the bottleneck; comprehension debt; intent debt (the why is caught only when decided); stale agent instruction files; spec-driven tools that write a spec per task and drop it; semantic clashes of parallel agents; ownership blurred by agents; postmortem follow-ups that die.
+
+**His answers**, point by point:
+1. More languages in the code layer: yes, at least Node.js (RM-0139, then RM-0140).
+2. Capturing decisions from chats, merge requests and meetings: last, and a separate adapter's job, not SpecEngine's (RM-0147).
+3. Review against intent: agreed (RM-0141).
+4. A learning loop: "exactly the solution I wanted"; lessons written at once and used, from every developer on every task (RM-0142).
+5. A decision's revisit trigger and outcome: agreed (RM-0143).
+6. Workspaces over projects with domain ownership and a PM's view across them: to be thought through well (RM-0144).
+7. Task overlap before start: he believed it exists; it does not, so it is wanted (RM-0145).
+8. A microfix cheap but never silent; reliability first, to be tested and settled (RM-0146).
+9. Git stays the source of truth: versioned, it outlives the infrastructure.
+
+**His word on timing:** "let's write it all down and take it into development later, when I say". The nine items sit in the pool; none starts until he names it, and each is then estimated and asked about before its pipeline runs.
+
+| Item | Slug | Priority | Waits on |
+|---|---|---|---|
+| RM-0139 | `typescript-code` | must | - |
+| RM-0140 | `nestjs-roles` | should | RM-0139 |
+| RM-0141 | `review-against-intent` | must | - |
+| RM-0142 | `learning-loop` | must | - |
+| RM-0143 | `decision-revisit` | should | - |
+| RM-0144 | `workspaces` | must | - |
+| RM-0145 | `task-overlap` | should | - |
+| RM-0146 | `microfix-path` | must | - |
+| RM-0147 | `decision-capture` | could | - |
+
 ## 3. Product acceptance criteria
 
 | # | Criterion | How it is checked |

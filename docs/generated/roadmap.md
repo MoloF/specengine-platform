@@ -8,7 +8,7 @@ source: the plan items of [roadmap]
 
 <!-- Built by `cargo run -q -p specengine-cli -- export index`. Manual edits are overwritten on rebuild, and `cargo run -q -p specengine-cli -- check` rejects them. -->
 
-roadmap: 36 open, 102 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 unestimated
+roadmap: 45 open, 102 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 unestimated
 
 ## release mvp | current | mvp cut | 1 open, 0 done | 2-3 days
 
@@ -31,8 +31,13 @@ roadmap: 36 open, 102 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 un
 
 ## release v5 | 0 open, 23 done | 0 days
 
-## pool | 29 open, 28 done | 7-12 days, 25 unestimated
+## pool | 38 open, 28 done | 7-12 days, 34 unestimated
 
+- [RM-0139](../roadmap/RM-0139.md) | typescript-code (pool): markers, symbols and hashes for TypeScript and JavaScript | draft | must | -
+- [RM-0141](../roadmap/RM-0141.md) | review-against-intent (pool): a change reviewed against the decisions and criteria it touches | draft | must | -
+- [RM-0142](../roadmap/RM-0142.md) | learning-loop (pool): lessons from every task, bound to code, surfaced on a repeat | draft | must | -
+- [RM-0144](../roadmap/RM-0144.md) | workspaces (pool): projects under one workspace, domain ownership and a portfolio view | draft | must | -
+- [RM-0146](../roadmap/RM-0146.md) | microfix-path (pool): a small fix costs little and never passes silently | draft | must | -
 - [RM-0036](../roadmap/RM-0036.md) | impact-daemon: spec impact on the daemon and the graph's impact mode | draft | should | -
 - [RM-0040](../roadmap/RM-0040.md) | check-parity: what pilot A's own docs check still does beside spec check | draft | should | -
 - [RM-0052](../roadmap/RM-0052.md) | board-in-git (Phase 7, step 10c): the board's snapshot on a dedicated branch | draft | should | -
@@ -40,6 +45,9 @@ roadmap: 36 open, 102 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 un
 - [RM-0056](../roadmap/RM-0056.md) | change-record (Phase 7, step 14): what a change invalidated, cost and who accepted it | draft | should | - | waits on RM-0036
 - [RM-0070](../roadmap/RM-0070.md) | trial-followups (Phase 7): what the second trial and earlier review left | draft | should | -
 - [RM-0135](../roadmap/RM-0135.md) | per-event-reads (pool): delivery and the other reads repeated on each proposal event read every state | draft | should | -
+- [RM-0140](../roadmap/RM-0140.md) | nestjs-roles (pool): NestJS roles and a service and topic map | draft | should | - | waits on RM-0139
+- [RM-0143](../roadmap/RM-0143.md) | decision-revisit (pool): a decision's revisit trigger and its outcome | draft | should | -
+- [RM-0145](../roadmap/RM-0145.md) | task-overlap (pool): tasks touching the same decisions, nodes or symbols, seen before they start | draft | should | -
 - [RM-0017](../roadmap/RM-0017.md) | Notifications | draft | could | -
 - [RM-0019](../roadmap/RM-0019.md) | roadmap-moves (Phase 6, 3b): moves from the Roadmap screen | draft | could | -
 - [RM-0021](../roadmap/RM-0021.md) | bevy-dump (10b): the project's schedule dump annotates symbols | draft | could | 3-5
@@ -59,6 +67,7 @@ roadmap: 36 open, 102 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 un
 - [RM-0109](../roadmap/RM-0109.md) | code-languages (Phase 7, pool, on a trigger): bind code in a second language | draft | could | -
 - [RM-0110](../roadmap/RM-0110.md) | config-proposal (Phase 7, pool): a writer's type change as a reviewed config proposal | draft | could | -
 - [RM-0126](../roadmap/RM-0126.md) | git-reads (deferred from 0.47.1): in-process git reads on the write path | draft | could | -
+- [RM-0147](../roadmap/RM-0147.md) | decision-capture (pool, last): decisions from chats, merge requests and meetings, by an adapter | draft | could | -
 - [RM-0020](../roadmap/RM-0020.md) | code-index-speed (6c): a faster code index | draft | - | -
 - [RM-0022](../roadmap/RM-0022.md) | layer-c-macros (11b): items under attribute macros keep their monikers | draft | - | -
 - [RM-0023](../roadmap/RM-0023.md) | layer-c-registration (11c): what the schedule dump cannot give | draft | - | - | waits on RM-0021
