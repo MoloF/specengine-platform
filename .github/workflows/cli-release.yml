@@ -1,0 +1,180 @@
+# The `spec` CLI's release archives (docs/canon/cli-release.md), on a version
+# tag alone: one version, one build (ADR-0015), as image.yml. `check` refuses
+# any tag but `v` + the plugin's version (tag-check.sh) and a tag whose release
+# holds files already; `build` builds `spec` per target, packs it with LICENSE
+# and smoke-tests the archive (it prints the tag's version, its `check` of a
+# CLI test fixture exits 0); `publish`, the one job that writes, checks again,
+# writes SHA256SUMS and creates the release, so a published version is never
+# replaced. Run by hand on a branch, it builds and smoke-tests the plugin's
+# version and publishes nothing. Windows is not built: the CLI calls unix-only
+# APIs (`std::os::unix`, `libc`) outside any target table. Every action is
+# pinned to a commit, its version beside it; the runner's own cargo; no secret
+# but GITHUB_TOKEN.
+name: cli-release
+"on":
+  push: {tags: ["v*"]}
+  workflow_dispatch: {}
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: The version
+        id: version
+        run: |
+          set -eu
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # The tag is v and the plugin's version.
+            version=$(sh scripts/deploy/tag-check.sh "$GITHUB_REF_NAME")
+          else
+            # A run by hand on a branch: the plugin's version, never published.
+            version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*$/\1/p' \
+              plugin/specengine/.claude-plugin/plugin.json)
+          fi
+          [ -n "$version" ]
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: The tag's release holds no file yet
+        if: github.ref_type == 'tag'
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          set -eu
+          if found=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets | length' 2>&1); then
+            if [ "$found" != 0 ]; then
+              echo "$GITHUB_REF_NAME's release holds $found files: one version, one build, never replaced" >&2
+              exit 1
+            fi
+          else
+            case $found in
+              *"release not found"*) ;;
+              *) printf '%s\n' "$found" >&2; exit 1 ;;
+            esac
+          fi
+  build:
+    needs: check
+    # A fork's tag publishes nothing.
+    if: github.repository_owner == 'MoloF'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # Static: it runs on any Ubuntu runner.
+          - {target: x86_64-unknown-linux-musl, runner: ubuntu-24.04}
+          - {target: aarch64-apple-darwin, runner: macos-15}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.check.outputs.version }}
+      # The repository's .cargo/config.toml builds into target.noindex.
+      CARGO_TARGET_DIR: target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: The target's toolchain
+        run: |
+          set -eu
+          case $TARGET in
+            *-linux-musl)
+              # musl-gcc, for the C that rusqlite (bundled), tree-sitter and
+              # blake3 compile.
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends musl-tools
+              ;;
+          esac
+          rustup target add "$TARGET"
+      - name: Build
+        run: cargo build --locked --release -p specengine-cli --bin spec --target "$TARGET"
+      - name: Pack
+        run: |
+          set -eu
+          name="spec-v$VERSION-$TARGET"
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage" dist
+          cp "target/$TARGET/release/spec" LICENSE "$stage/"
+          # No AppleDouble files from macOS's tar.
+          COPYFILE_DISABLE=1 tar -czf "dist/$name.tar.gz" -C "$stage" spec LICENSE
+      - name: Smoke the archive
+        run: |
+          set -eu
+          name="spec-v$VERSION-$TARGET"
+          unpacked="$RUNNER_TEMP/unpacked"
+          mkdir -p "$unpacked"
+          [ "$(tar -tzf "dist/$name.tar.gz" | sort | tr '\n' ' ')" = "LICENSE spec " ]
+          tar -xzf "dist/$name.tar.gz" -C "$unpacked"
+          got=$("$unpacked/spec" --version)
+          if [ "$got" != "spec $VERSION" ]; then
+            printf '%s prints "%s", not "spec %s"\n' "$name" "$got" >&2
+            exit 1
+          fi
+          case $TARGET in
+            *-linux-musl) file "$unpacked/spec" | grep -Eq 'statically linked|static-pie linked' ;;
+          esac
+          # A CLI test fixture whose check is clean; its index in a scratch
+          # data directory.
+          XDG_DATA_HOME="$RUNNER_TEMP/data" "$unpacked/spec" --root fixtures/spec-c check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spec-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: [check, build]
+    if: github.repository_owner == 'MoloF' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {contents: write}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {path: dist, pattern: "spec-*", merge-multiple: true}
+      - name: SHA256SUMS
+        run: |
+          set -eu
+          cd dist
+          sha256sum spec-*.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish, the release holding no file yet
+        run: |
+          set -eu
+          exists=no
+          if found=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets | length' 2>&1); then
+            if [ "$found" != 0 ]; then
+              echo "$GITHUB_REF_NAME's release holds $found files: one version, one build, never replaced" >&2
+              exit 1
+            fi
+            exists=yes
+          else
+            case $found in
+              *"release not found"*) ;;
+              *) printf '%s\n' "$found" >&2; exit 1 ;;
+            esac
+          fi
+          if [ "$exists" = yes ]; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY"
+            exit 0
+          fi
+          notes=$(cat <<'EOF'
+          The `spec` CLI built from this tag; `spec --version` prints `spec @V@`.
+
+          - `spec-v@V@-x86_64-unknown-linux-musl.tar.gz`: Linux x86-64, static (musl), any Ubuntu runner.
+          - `spec-v@V@-aarch64-apple-darwin.tar.gz`: macOS on Apple silicon.
+          - `SHA256SUMS`: the archives' SHA-256 sums.
+
+          Not built: Windows (`x86_64-pc-windows-msvc`): the CLI calls unix-only APIs (`std::os::unix`, `libc`) outside any target table.
+
+          Install: README.md, "Install the CLI from a release". The hub's image: `ghcr.io/molof/specengine:@V@`.
+          EOF
+          )
+          notes=$(printf '%s\n' "$notes" | sed "s/@V@/$VERSION/g")
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "spec $VERSION" --notes "$notes"

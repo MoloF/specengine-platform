@@ -21,6 +21,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/canon/board-lanes.md](canon/board-lanes.md) Board lanes and the Show level: how a board groups and cuts its cards · ui · tier 2
 - [docs/canon/board-screen.md](canon/board-screen.md) Board screen: a still grid, the card modal and page, lanes, hand-off and return · ui · tier 2
 - [docs/canon/board-ui.md](canon/board-ui.md) Board: card routes, door and fence · crates/specengine-http, crates/specengine-cli, ui · tier 2
+- [docs/canon/cli-release.md](canon/cli-release.md) CLI release: spec archives on every version tag · .github/workflows, crates/specengine-cli · tier 2
 - [docs/canon/collision-pass.md](canon/collision-pass.md) Collision pass: pairs that may collide, an agent's verdicts, a local ledger · crates/specengine-core, crates/specengine-store, crates/specengine-cli, crates/specengine-mcp, crates/specengine-eval, plugin · tier 2
 - [docs/canon/decision-record-template.md](canon/decision-record-template.md) Decision records: config, template, flags · crates/specengine-cli, crates/specengine-core · tier 2
 - [docs/canon/decision-record.md](canon/decision-record.md) Decision records: a deciding item approved · crates/specengine-cli, crates/specengine-store, crates/specengine-core, crates/specengine-mcp · tier 2

@@ -50,7 +50,7 @@ Edition 2024, `rust-version = 1.90`; `specengine-ra` needs rustc >= 1.98 (the `r
 | Node | `24.22.2-trixie-slim@sha256:54f84b4c...b446` |
 | Rust | `1.90.0-slim-trixie@sha256:7fa728f3...b39e` |
 | pnpm | 10.28.2, `ui/package.json` |
-| Actions | `actions/checkout` v7.0.1 `3d3c42e5`, `docker/login-action` v4.7.0 `81c6f93d`, `docker/setup-buildx-action` v4.4.1 `f87e5991`, `docker/build-push-action` v7.4.0 `c3c9e263` |
+| Actions | `actions/checkout` v7.0.1 `3d3c42e5`, `docker/login-action` v4.7.0 `81c6f93d`, `docker/setup-buildx-action` v4.4.1 `f87e5991`, `docker/build-push-action` v7.4.0 `c3c9e263`; `cli-release.yml` (`cli-release.md`, 2026-11-29): `actions/upload-artifact` v7.0.2 `cf430e03`, `actions/download-artifact` v8.0.2 `9000827c` |
 
 ## Not taken
 

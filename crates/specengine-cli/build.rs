@@ -1,7 +1,9 @@
 //! The build script of `specengine-cli` (task spec `specengine-guide`, "The
 //! embedded guide (CLI)"; ADR-0085): std only, it reads
 //! `docs/guide/*.md` and writes one file, `$OUT_DIR/guide.rs`, the guide
-//! [`GUIDE_ORDER`] lists; it runs no process.
+//! [`GUIDE_ORDER`] lists; it runs no process. It also reads the plugin's
+//! version into `SPEC_VERSION`, what `spec --version` prints
+//! ([`release_version`]).
 //!
 //! Each page: its front-matter (`reviewed:`, `summarises:`), its title (the
 //! first level-1 heading outside a fenced block), its summary (the first
@@ -49,10 +51,15 @@ const RULE_PREFIX: &str = "GD-";
 
 fn main() {
     println!("cargo::rerun-if-changed={GUIDE_DIR}");
+    println!("cargo::rerun-if-changed={PLUGIN_MANIFEST}");
     // Cargo sets both for every build script; unset, the paths are the
     // package directory's own (a build script runs there).
     let manifest = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default();
     let out = std::env::var_os("OUT_DIR").unwrap_or_default();
+    println!(
+        "cargo::rustc-env=SPEC_VERSION={}",
+        release_version(&Path::new(&manifest).join(PLUGIN_MANIFEST))
+    );
     let dir = Path::new(&manifest).join(GUIDE_DIR);
     let source = match guide(&dir) {
         Ok(pages) => render(&pages),
@@ -61,6 +68,34 @@ fn main() {
     let target = Path::new(&out).join("guide.rs");
     if let Err(error) = std::fs::write(&target, source) {
         fail(&format!("cannot write {}: {error}", target.display()));
+    }
+}
+
+/// The plugin's manifest, from the package's: its `version` is the release's,
+/// the one a version tag names (`scripts/deploy/tag-check.sh`).
+const PLUGIN_MANIFEST: &str = "../../plugin/specengine/.claude-plugin/plugin.json";
+
+/// What `spec --version` prints after `spec `: the manifest's one
+/// `"version": "…"` line's value, as tag-check.sh reads it; with no manifest
+/// (a build context without `plugin/`, as the hub's image) or not exactly one
+/// such line, the crate's own version.
+fn release_version(manifest: &Path) -> String {
+    let fallback = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    let Ok(text) = std::fs::read_to_string(manifest) else {
+        return fallback;
+    };
+    let found: Vec<&str> = text
+        .lines()
+        .filter_map(|line| {
+            let rest = line.trim_start().strip_prefix("\"version\"")?;
+            let rest = rest.trim_start().strip_prefix(':')?.trim_start();
+            let value = rest.strip_prefix('"')?;
+            value.split_once('"').map(|(value, _)| value)
+        })
+        .collect();
+    match found.as_slice() {
+        [version] if !version.is_empty() => (*version).to_owned(),
+        _ => fallback,
     }
 }
 

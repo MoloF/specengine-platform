@@ -349,6 +349,11 @@
 //!   the tree with plugin.json's version set back 0.52.0's; no
 //!   `SCHEMA_PINS` entry, the last still 0.52.0. M: plugin.json left at
 //!   0.52.0; another file changed.
+//! - the CLI's release binaries: 0.52.1 -> 0.52.2, PATCH, a version-only
+//!   bump (no plugin file changed; `spec --version` prints plugin.json's
+//!   version). A `PINS` entry 0.52.2, the tree with plugin.json's version
+//!   set back 0.52.1's; no `SCHEMA_PINS` entry. M: plugin.json left at
+//!   0.52.1; another file changed.
 //!
 //! The repository is only read.
 
@@ -886,6 +891,12 @@ const PINS: &[(&str, &str)] = &[
     (
         "0.52.1",
         "385087fdbf8137e8ada0c96dfcfb93d23f940cc7bdd4f26f9f126fd2f4a56699",
+    ),
+    // the CLI's release binaries (0.52.1 -> 0.52.2, PATCH): plugin.json's
+    // version alone; set back, the tree hashes as 0.52.1's pin.
+    (
+        "0.52.2",
+        "20606472ffda6cd3cf4f3517bc4823cd76f8c8f5203ece7cac4967b5ead47a67",
     ),
 ];
 
@@ -2660,7 +2671,7 @@ fn ac05_each_skill_file_has_data_s_front_matter_and_budgets() {
 /// work-references (RM-0137: `implement`'s references sentence, its
 /// description unchanged), 0.52.0 since reference-promotion (RM-0138:
 /// `propose-spec-change`'s promotion section), 0.52.1 since its image patch
-/// (no skill text changed).
+/// and 0.52.2 since the CLI's release binaries (no skill text changed).
 /// M: a 34-byte description.
 #[test]
 fn flow_authoring_ac05_seven_skills_within_their_budgets() {
@@ -2683,7 +2694,7 @@ fn flow_authoring_ac05_seven_skills_within_their_budgets() {
     );
     assert_eq!(
         json_at(&tree, PLUGIN_JSON).unwrap()["version"],
-        json!("0.52.1")
+        json!("0.52.2")
     );
     assert_eq!(ac05_problems(&tree), Vec::<String>::new());
     let description = |tree: &Tree| {
@@ -2836,11 +2847,37 @@ fn ac10_the_content_and_version_are_the_last_pin() {
         "not the last pin's",
         "agents/x.md",
     );
+    // the CLI's release binaries (0.52.1 -> 0.52.2, PATCH): plugin.json's
+    // version alone; set back, the tree is 0.52.1's pinned content, every
+    // skill and role byte-equal. M: plugin.json left at 0.52.1; another
+    // file changed.
+    assert_eq!(PINS.last().map(|(version, _)| *version), Some("0.52.2"));
+    assert_eq!(
+        json_at(&tree, PLUGIN_JSON).unwrap()["version"],
+        json!("0.52.2"),
+        "plugin.json's version"
+    );
+    let at_0_52_1 = edited(
+        &tree,
+        PLUGIN_JSON,
+        "\"version\": \"0.52.2\"",
+        "\"version\": \"0.52.1\"",
+    );
+    assert_eq!(
+        content_hash(&at_0_52_1),
+        PINS[PINS.len() - 2].1,
+        "0.52.2 changes plugin.json's version only"
+    );
+    let tree = at_0_52_1;
+    let pins_0_52_1 = &PINS[..PINS.len() - 1];
     // reference-promotion's image patch (0.52.0 -> 0.52.1, PATCH):
     // plugin.json's version alone; set back, the tree is 0.52.0's pinned
     // content, every skill and role byte-equal. M: plugin.json left at
     // 0.52.0; another file changed.
-    assert_eq!(PINS.last().map(|(version, _)| *version), Some("0.52.1"));
+    assert_eq!(
+        pins_0_52_1.last().map(|(version, _)| *version),
+        Some("0.52.1")
+    );
     assert_eq!(
         json_at(&tree, PLUGIN_JSON).unwrap()["version"],
         json!("0.52.1"),
@@ -2854,11 +2891,11 @@ fn ac10_the_content_and_version_are_the_last_pin() {
     );
     assert_eq!(
         content_hash(&at_0_52_0),
-        PINS[PINS.len() - 2].1,
+        pins_0_52_1[pins_0_52_1.len() - 2].1,
         "0.52.1 changes plugin.json's version only"
     );
     let tree = at_0_52_0;
-    let pins_0_52_0 = &PINS[..PINS.len() - 1];
+    let pins_0_52_0 = &pins_0_52_1[..pins_0_52_1.len() - 1];
     // reference-promotion (RM-0138, PR20: 0.51.0 -> 0.52.0, MINOR):
     // plugin.json's version and [`PROMOTION_EDITS`]; all set back, the tree
     // is 0.51.0's pinned content, every other skill and role byte-equal. M:

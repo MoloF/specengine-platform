@@ -58,8 +58,10 @@ use specengine_store::GitEnv;
 #[derive(Parser)]
 #[command(
     name = "spec",
-    version,
-    about = "SpecEngine: find and read a project's spec nodes by ID, over an always-fresh index; check its documents; propose changes and apply them as commits",
+    // The release's version (build.rs: plugin.json's), so a binary from a
+    // `vX.Y.Z` tag prints `spec X.Y.Z`.
+    version = env!("SPEC_VERSION"),
+    about ="SpecEngine: find and read a project's spec nodes by ID, over an always-fresh index; check its documents; propose changes and apply them as commits",
     color = ColorChoice::Never
 )]
 struct Cli {

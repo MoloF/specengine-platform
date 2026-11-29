@@ -36,6 +36,16 @@ Rust comes first (including Bevy ECS and RON data); other languages via tree-sit
 | Design and plan | [`docs/specs/specengine-platform/`](docs/specs/specengine-platform/README.md) |
 | Documentation convention | [`docs/canon/documentation-system.md`](docs/canon/documentation-system.md), applied in [`docs/README.md`](docs/README.md) |
 
+## Install the CLI from a release
+
+Each version tag `vX.Y.Z` publishes `spec` for CI and machines without Rust (`docs/canon/cli-release.md`): a static Linux x86-64 archive and a macOS Apple-silicon one, each holding `spec` and `LICENSE`, beside `SHA256SUMS`. Linux:
+
+```sh
+V=0.52.2 T=x86_64-unknown-linux-musl; U=https://github.com/MoloF/specengine-platform/releases/download/v$V; curl -fsSL -O "$U/spec-v$V-$T.tar.gz" -O "$U/SHA256SUMS" && grep " spec-v$V-$T.tar.gz\$" SHA256SUMS | sha256sum -c - && tar -xzf "spec-v$V-$T.tar.gz" spec && ./spec --version
+```
+
+macOS on Apple silicon: the same with `T=aarch64-apple-darwin` and `shasum -a 256 -c -` in place of `sha256sum -c -`. Then put `spec` on `PATH`. The MCP server and the daemon install from a clone, below.
+
 ## Claude Code plugin
 
 `plugin/` is a local marketplace with one plugin, `specengine`: the stdio MCP server `specengine` (`specengine-mcp` from `PATH`, no arguments: the project is the session's directory, the data under `HOME`); seven model-invoked skills, `specengine:read-spec`, `specengine:ask-owner`, `specengine:propose-spec-change`, `specengine:analyze`, `specengine:implement`, `specengine:write-flow`, `specengine:check-collisions`, on when and how to use its thirty-three tools (the task tools `get_task`, `claim_task`, `submit_plan`, `report_run`, `complete_task` included); five stack-neutral roles, `specengine:analyst`, `spec-author`, `implementer`, `tester`, `reviewer`, and the owner's `/specengine:feature`, running a task through them from a requirement in words to `done`, every spec change a proposal; the project's `CLAUDE.md` and roles take precedence (skills, roles, routing: `docs/canon/plugin.md`; files and rules: `docs/canon/plugin-files.md`); and the task gate (`docs/canon/gate.md`): a `PreToolUse` hook running the wrapper `hooks/gate.sh`, i.e. `spec gate --stdin`, before every Edit, Write, MultiEdit, NotebookEdit wherever the plugin is enabled (a user-scope install: every project; without `[gate]` it passes, one process start per write); and the runner `scripts/autopilot.sh`, which drives a pack of tasks overnight under a committed `[auto]` rule (`docs/canon/auto-mode.md`, `auto-runner.md`). Install per project, scope `local` (the roles come with the gate hook):
