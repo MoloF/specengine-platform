@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LIVE_REGION_ATTRIBUTE } from "./announcer";
+import { noteDialog, TOAST_REGION_ATTRIBUTE } from "./notify";
 
 const FOCUSABLE = [
   "a[href]",
@@ -45,7 +46,7 @@ export function focusables(root: HTMLElement): HTMLElement[] {
 
 /**
  * An in-app modal dialog: role dialog, aria-modal, focus moved inside on open and trapped there,
- * the rest of the page inert except the live regions. Esc and Tab are handled on the whole host,
+ * the rest of the page inert except the live regions and the toasts (a pointer still reaches a toast). Esc and Tab are handled on the whole host,
  * so they work wherever focus sits inside it; an Esc that ends an IME composition is the input
  * method's, not the dialog's. A press on the scrim leaves focus where it was; with `closeOnScrim`
  * (a dialog with nothing to lose: the palette, the Board's card) a click there closes it as Esc does.
@@ -57,7 +58,11 @@ export function focusables(root: HTMLElement): HTMLElement[] {
  * "Acceptance criteria", DM-10) it stays over a dialog of the view mounted in the same commit (a
  * reload of a card's modal with a document over it): what that one made inert of it as it mounted is
  * given back first. The caller returns focus on close. With `frame`, the caller lays the heading out
- * among its own parts (the work item's breadcrumbs above it, its columns below), the children after them.
+ * among its own parts (the work item's breadcrumbs above it, its columns below; the palette's field
+ * under it), the children after them. Without it the heading stands in `.dialog-head`, and the
+ * caller's children are the frame's other rows (docs/features/ui-ergonomics.md "Acceptance criteria",
+ * UE1): `.dialog-body`, the one scroller, then `.dialog-actions` where it has acts, never inside the
+ * body; a form around the body names itself in its submit's `form`.
  */
 export function Dialog({
   title,
@@ -101,15 +106,19 @@ export function Dialog({
         element instanceof HTMLElement &&
         element !== host &&
         !element.inert &&
-        !element.hasAttribute(LIVE_REGION_ATTRIBUTE),
+        !element.hasAttribute(LIVE_REGION_ATTRIBUTE) &&
+        !element.hasAttribute(TOAST_REGION_ATTRIBUTE),
     );
     for (const element of siblings) {
       element.inert = true;
     }
+    // The toasts draw one between this panel's head and its acts (docs/features/ui-notifications.md "Description and interactions", 1).
+    noteDialog(1);
     return () => {
       for (const element of siblings) {
         element.inert = false;
       }
+      noteDialog(-1);
     };
   }, [focusTitle, top]);
 
@@ -186,7 +195,7 @@ export function Dialog({
         tabIndex={-1}
         className={className === undefined ? "dialog" : `dialog ${className}`}
       >
-        {frame === undefined ? heading : frame(heading)}
+        {frame === undefined ? <div className="dialog-head">{heading}</div> : frame(heading)}
         {children}
       </div>
     </div>,

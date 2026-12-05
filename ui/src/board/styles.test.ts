@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import appCss from "../styles/app.css?raw";
+import tokensCss from "../styles/tokens.css?raw";
 
 // BH-1 and BH-2 of board-handoff: a board that holds still. jsdom lays nothing out, so these pin the
 // rules; the rects themselves are Looks, in a browser. No panel column beside the board; one grid of
@@ -53,7 +54,8 @@ describe("the columns hold still (BH-1)", () => {
   });
 
   it("lays every column out at minmax(14rem, 1fr) in one grid, the header row its own subgrid", () => {
-    expect(ruleWith(".board-grid", /grid-template-columns/)).toMatch(/grid-template-columns:\s*repeat\(var\(--board-columns, 1\), minmax\(14rem, 1fr\)\);/);
+    expect(ruleWith(".board-grid", /grid-template-columns/)).toMatch(/grid-template-columns:\s*repeat\(var\(--board-columns, 1\), var\(--board-column-open\)\);/);
+    expect(tokensCss).toMatch(/--board-column-open:\s*minmax\(14rem, 1fr\);/);
     expect(ruleWith(".board-head", /grid-template-columns/)).toMatch(/grid-template-columns:\s*subgrid;/);
     expect(ruleWith(".board-head", /grid-column/)).toMatch(/grid-column:\s*1 \/ -1;/);
   });
@@ -111,11 +113,14 @@ describe("the header stays; the page never scrolls sideways (BH-2)", () => {
 
   // Widened by handoff-progress (docs/features/handoff-progress.md "Acceptance criteria", M-1): a main
   // column of about 750 px beside a 360 px side column, so the modal is 1200 px wide; its body still scrolls inside.
+  // Since ui-ergonomics (docs/features/ui-ergonomics.md "Acceptance criteria", UE1) the size is the
+  // dialogs' one frame, `.dialog`'s, and `.card-modal` sets none of its own above 36rem.
   it("keeps the card modal inside the viewport: at most --modal-width-xl (1200 px) wide and the height less 2rem, its work item's body scrolling, its page as wide (M-1)", () => {
-    const modal = ruleWith(".card-modal", /width/);
-    expect(modal).toMatch(/width:\s*min\(var\(--modal-width-xl\), 100vw - 2rem\);/);
+    const frame = ruleWith(".dialog", /width/);
+    expect(frame).toMatch(/width:\s*min\(var\(--modal-width-xl\), 100vw - 2rem\);/);
     expect(ruleWith(".card-page", /max-width/)).toMatch(/max-width:\s*var\(--modal-width-xl\);/);
-    expect(modal).toMatch(/max-height:\s*calc\(100dvh - 2rem\);/);
+    expect(frame).toMatch(/height:\s*min\(var\(--modal-height\), 100dvh - 2rem\);/);
+    expect(ruleWith(".card-modal", /overflow-wrap/)).not.toMatch(/(^|[\s;])(max-)?(width|height):/);
     // At one column its body's scrolling is the work item's own in any dialog (docs/features/doc-modal.md "Acceptance criteria", DM-21's 320 px look);
     // at two, Main and the side scroll apart (docs/features/room-and-scroll.md "Acceptance criteria", RS-8).
     expect(ruleWith(".dialog > .issue-view > .issue-view-body", /overflow/)).toMatch(/overflow:\s*auto;/);

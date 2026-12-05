@@ -5,6 +5,7 @@ import type { Card, CardList } from "../api/types";
 import { aCard, aCardFlow, aCardList, aCardRow, aCardWrite } from "../test/builders";
 import { docView, FERRY } from "../test/docStub";
 import { renderApp } from "../test/render";
+import { listed, toastLink, toastOf, toastsShown } from "../test/toasts";
 import { stubClient, type StubClient } from "../test/stubClient";
 import { statusLook } from "./category";
 import { recallLaneMode } from "./swimlanes";
@@ -182,7 +183,9 @@ describe("closing (BH-4)", () => {
     });
   });
 
-  it("focus goes back to the tile in its new column if it moved meanwhile; a tile not drawn gives it to the board's heading", async () => {
+  // Since ui-ergonomics (docs/features/ui-ergonomics.md "Acceptance criteria", UE3) a tile that left
+  // the column it was opened from never takes focus back: focusing it there would scroll the board.
+  it("focus goes to the board's heading if the tile moved meanwhile, or is not drawn", async () => {
     let rows = LIST.cards.filter((row) => row.flow === "copy");
     const client = boardClient(LIST, CARDS);
     client.getCards.mockImplementation(() => Promise.resolve(aCardList(rows, { flows: TWO_FLOWS })));
@@ -202,8 +205,10 @@ describe("closing (BH-4)", () => {
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Move" }));
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => {
-      expect(document.activeElement).toBe(tile("C-0002"));
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Board" }));
+    expect(tile("C-0002").dataset.column).toBe("doing");
     // A filter hides the tile meanwhile: focus on the board's heading.
     clickTitle("C-0001");
     const parent = await screen.findByRole("dialog", { name: "The parent" });
@@ -414,7 +419,7 @@ describe("the card's tasks (CT-5 of card-tasks)", () => {
 // its refusal, its lines and notes, its Move menu and a dialog over it away; Back closes them with
 // it; a write made in the modal says its outcome in the modal, the board being inert beneath.
 describe("the modal's own state", () => {
-  it("a refusal of a move made in the modal goes with it: another card's modal shows none", async () => {
+  it("a refusal of a move made in the modal is an error toast linking its card, never in the modal: another card's modal shows none (NT8)", async () => {
     const client = boardClient(LIST, { ...CARDS, "C-0005": aCard({ id: "C-0005", flow: "plates", column: "check", title: "In work" }) });
     client.moveCard.mockRejectedValueOnce(new ClientError({ status: 409, message: "C-0002 is in todo: no move to `doing`; nothing changed" }));
     await board(client);
@@ -422,7 +427,11 @@ describe("the modal's own state", () => {
     const second = await screen.findByRole("dialog", { name: "Second" });
     fireEvent.click(within(second).getByRole("button", { name: "Move" }));
     fireEvent.click(within(await screen.findByRole("menu", { name: "Move C-0002" })).getByRole("menuitem", { name: /^Doing/ }));
-    expect((await within(second).findByRole("alert")).textContent).toContain("no move to `doing`");
+    const toast = await waitFor(() => toastOf("The daemon did not take it."));
+    expect(toastLink(toast)).toBe("#/alpha/board/C-0002");
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    expect(toast.textContent).toContain("no move to `doing`");
+    expect(within(second).queryByRole("alert")).toBeNull();
     fireEvent.keyDown(second, { key: "Escape" });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -479,7 +488,7 @@ describe("the modal's own state", () => {
     expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
   });
 
-  it("a move made in the modal says a `--as` line and its notes there; the toolbar and the board's notices say nothing", async () => {
+  it("a move made in the modal says a `--as` line there and its notes in a notice toast; the toolbar and the board's notices say nothing (NT8)", async () => {
     const line = "spec: --as: 129 bytes; at most 128";
     const client = boardClient(LIST, CARDS);
     client.moveCard.mockRejectedValueOnce(new ClientError({ status: 400, message: line }));
@@ -494,14 +503,17 @@ describe("the modal's own state", () => {
     expect(document.querySelector(".board-acting .field-error")).toBeNull();
     fireEvent.click(within(second).getByRole("button", { name: "Move" }));
     fireEvent.click(within(await screen.findByRole("menu", { name: "Move C-0002" })).getByRole("menuitem", { name: /^Doing/ }));
-    const notes = await within(second).findByRole("list", { name: "Notes from the daemon on the last write" });
+    const toast = await waitFor(() => toastOf("C-0002 moved to Doing"));
+    expect(toast.classList.contains("toast-notice")).toBe(true);
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    const notes = within(toast).getByRole("list", { name: "The daemon's words" });
     expect(within(notes).getByText("C-0002: a note on the move").getAttribute("lang")).toBe("en");
-    expect(notes.closest('[role="status"]')).not.toBeNull();
+    expect(second.textContent).not.toContain("a note on the move");
     expect(within(second).queryByRole("alert")).toBeNull();
     expect(document.querySelector(".board-notices")?.textContent).not.toContain("a note on the move");
   });
 
-  it("a dialog's write from the modal leaves its notes in the modal", async () => {
+  it("a dialog's write from the modal leaves its notes in a notice toast, not in the modal or over the board", async () => {
     const client = boardClient(LIST, CARDS);
     client.assignCard.mockResolvedValueOnce(aCardWrite("C-0002", { notes: ["C-0002: assigned with a note"] }));
     await board(client, "#/alpha/board/C-0002");
@@ -510,8 +522,28 @@ describe("the modal's own state", () => {
     const assign = await screen.findByRole("dialog", { name: "Assign C-0002" });
     fireEvent.change(within(assign).getByLabelText("Assignee"), { target: { value: "Ana" } });
     fireEvent.click(within(assign).getByRole("button", { name: "Save" }));
-    expect(await within(second).findByText("C-0002: assigned with a note")).toBeTruthy();
+    const toast = await waitFor(() => toastOf("C-0002 is assigned"));
+    expect(toast.classList.contains("toast-notice")).toBe(true);
+    expect(second.textContent).not.toContain("assigned with a note");
     expect(document.querySelector(".board-notices")?.textContent).not.toContain("assigned with a note");
+  });
+
+  it("NT7: a refused write keeps its dialog, the typed text and its alert; one error entry, no toast (M: a dialog refusal as a toast)", async () => {
+    const client = boardClient(LIST, CARDS);
+    client.assignCard.mockRejectedValueOnce(new ClientError({ status: 409, message: "C-0002 changed since it was read; nothing changed" }));
+    await board(client, "#/alpha/board/C-0002");
+    const second = await screen.findByRole("dialog", { name: "Second" });
+    fireEvent.click(within(second).getByRole("button", { name: "Assign" }));
+    const assign = await screen.findByRole("dialog", { name: "Assign C-0002" });
+    fireEvent.change(within(assign).getByLabelText("Assignee"), { target: { value: "Ana" } });
+    fireEvent.click(within(assign).getByRole("button", { name: "Save" }));
+    expect((await within(assign).findByRole("alert")).textContent).toContain("C-0002 changed since it was read");
+    expect(screen.getByRole("dialog", { name: "Assign C-0002" })).toBe(assign);
+    expect(within(assign).getByLabelText("Assignee")).toHaveProperty("value", "Ana");
+    expect(toastsShown()).toHaveLength(0);
+    expect(listed().map(({ tone, read, daemon, link }) => ({ tone, read, daemon, link }))).toEqual([
+      { tone: "error", read: true, daemon: ["C-0002 changed since it was read; nothing changed"], link: "#/alpha/board/C-0002" },
+    ]);
   });
 
   it("a card named from outside (a link, Forward) is closed in place: Esc replaces, never goes back to the card before", async () => {

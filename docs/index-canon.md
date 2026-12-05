@@ -18,7 +18,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/canon/architecture.md](canon/architecture.md) SpecEngine architecture rules · architecture · tier 2
 - [docs/canon/auto-mode.md](canon/auto-mode.md) Auto mode: a committed rule approves, applies and lands · crates/specengine-core, crates/specengine-store, crates/specengine-cli, crates/specengine-http, plugin, ui · tier 2
 - [docs/canon/auto-runner.md](canon/auto-runner.md) Auto runner: the plugin's autopilot.sh drives a pack overnight · plugin · tier 2
-- [docs/canon/board-lanes.md](canon/board-lanes.md) Board lanes and the Show level: how a board groups and cuts its cards · ui · tier 2
+- [docs/canon/board-lanes.md](canon/board-lanes.md) Board lanes, columns, Show and Find: how a board groups and cuts its cards · ui · tier 2
 - [docs/canon/board-screen.md](canon/board-screen.md) Board screen: a still grid, the card modal and page, lanes, hand-off and return · ui · tier 2
 - [docs/canon/board-ui.md](canon/board-ui.md) Board: card routes, door and fence · crates/specengine-http, crates/specengine-cli, ui · tier 2
 - [docs/canon/cli-release.md](canon/cli-release.md) CLI release: spec archives on every version tag · .github/workflows, crates/specengine-cli · tier 2
@@ -69,6 +69,8 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/canon/tasks.md](canon/tasks.md) Tasks: commands, transitions, place, store · crates/specengine-store, crates/specengine-cli, crates/specengine-core · tier 2
 - [docs/canon/ui-client.md](canon/ui-client.md) UI client: reads, live re-reads, stored choices and the one outside link · ui · tier 2
 - [docs/canon/ui-design.md](canon/ui-design.md) UI design: themes, the scale, primitives, the work item · ui · tier 2
+- [docs/canon/ui-dialogs.md](canon/ui-dialogs.md) Dialogs: one frame, its rows, the focus trap · ui · tier 2
 - [docs/canon/ui-languages.md](canon/ui-languages.md) UI languages: the chrome in English and Russian · ui · tier 2
+- [docs/canon/ui-notifications.md](canon/ui-notifications.md) UI notifications: toasts and the list of a tab's writes · ui · tier 2
 - [docs/canon/w-measurement.md](canon/w-measurement.md) W measurement: every task, before and after · crates/specengine-eval · tier 2
 - [docs/canon/workspaces.md](canon/workspaces.md) Workspaces: a trade's lens on a project · crates/specengine-core, crates/specengine-cli, crates/specengine-http, ui · tier 2

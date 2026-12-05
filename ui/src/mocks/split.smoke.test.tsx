@@ -4,6 +4,7 @@ import type { CardSplitBody } from "../api/types";
 import { App } from "../app/App";
 import { MockClient } from "./MockClient";
 import type { Scenario } from "./scenario";
+import { toastLink, toastOf } from "../test/toasts";
 
 // Split to departments over the mock, harbor-sim, as `pnpm dev` shows it (docs/features/department-split.md
 // "Acceptance criteria", U1, U2): the act at each opener, the dialog with the mock daemon's plan (a
@@ -81,9 +82,10 @@ describe("Split to departments over the mock (U1, U2 of department-split)", () =
       return said;
     });
     const parent = /C-\d{4}/.exec(polite)?.[0] ?? "";
-    const link = await screen.findByRole("link", { name: parent });
-    expect(link.getAttribute("href")).toBe(`#/harbor-sim/board/${parent}`);
-    fireEvent.click(link);
+    // A success toast linking the parent's work item (docs/features/ui-notifications.md "Acceptance criteria", NT8).
+    const toast = toastOf(polite);
+    expect(toastLink(toast)).toBe(`#/harbor-sim/board/${parent}`);
+    fireEvent.click(within(toast).getByRole("link", { name: "Open" }));
     window.location.hash = `#/harbor-sim/board/${parent}`;
     const modal = await screen.findByRole("dialog", { name: "Mooring" });
     const subtasks = await within(modal).findByRole("region", { name: "Subtasks" });
@@ -130,12 +132,9 @@ describe("Split to departments over the mock (U1, U2 of department-split)", () =
     expect(bodies(splitCard)[0]).toMatchObject({ target: ["MEC-MOORING"], title: "Mooring", dry_run: true, child: null });
     chooseMandates(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Split" }));
-    const note = await waitFor(() => {
-      const found = Array.from(details.querySelectorAll<HTMLElement>(".note")).find((line) => /^Split into C-\d{4} and 2 subtasks$/.test(line.textContent));
-      expect(found).toBeDefined();
-      return found as HTMLElement;
-    });
-    expect(note.querySelector("a")?.getAttribute("href")).toMatch(/^#\/harbor-sim\/board\/C-\d{4}$/);
+    const note = await waitFor(() => toastOf(/^Split into C-\d{4} and 2 subtasks$/));
+    expect(toastLink(note)).toMatch(/^#\/harbor-sim\/board\/C-\d{4}$/);
+    expect(Array.from(details.querySelectorAll<HTMLElement>(".note")).some((line) => /^Split into/.test(line.textContent))).toBe(false);
     fireEvent.keyDown(document.querySelector(".react-flow__node[data-id='n:MEC-MOORING']") ?? details, { key: "Escape" });
     await waitFor(() => {
       expect(within(details).getByRole("heading", { level: 2 }).textContent).not.toBe("Mooring");

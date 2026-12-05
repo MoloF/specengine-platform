@@ -165,7 +165,8 @@ describe("the work item in a dialog scrolls", () => {
   const TWO_COLUMNS = uncommented(containerBlocks("min-width: 44.5rem").join("\n"));
 
   it("above 36rem at one column: the dialog clips, the work item's body is the one scroll container", () => {
-    expect(rulesHolding(".dialog:has(> .issue-view)", ANY).join("")).toMatch(/display:\s*flex;[\s\S]*overflow:\s*hidden;/);
+    // The panel is the dialogs' one frame, a flex column that clips (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+    expect(rulesHolding(".dialog", ANY).join("")).toMatch(/display:\s*flex;[\s\S]*flex-direction:\s*column;[\s\S]*overflow:\s*hidden;/);
     expect(rulesHolding(".dialog > .issue-view > .issue-view-body", ANY).join("")).toMatch(/overflow:\s*auto;/);
     expect(rulesHolding(".dialog > .issue-view > .issue-view-body", ANY).join("")).toMatch(/min-height:\s*0;/);
     expect(rulesHolding(".dialog > .issue-view > .issue-view-body", ANY).join("")).toMatch(/padding:\s*var\(--space-050\);/);

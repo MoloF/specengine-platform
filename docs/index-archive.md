@@ -105,6 +105,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/features/import-lead-ins.md](features/import-lead-ins.md) shipped
 - [docs/features/import-records.md](features/import-records.md) shipped
 - [docs/features/inbox-closed-link.md](features/inbox-closed-link.md) shipped
+- [docs/features/inbox-fast-confirm.md](features/inbox-fast-confirm.md) shipped
 - [docs/features/index-compaction.md](features/index-compaction.md) shipped
 - [docs/features/index-shards.md](features/index-shards.md) shipped
 - [docs/features/intake-similar.md](features/intake-similar.md) shipped
@@ -196,6 +197,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/features/trace-views.md](features/trace-views.md) shipped
 - [docs/features/ui-drift-evidence.md](features/ui-drift-evidence.md) shipped
 - [docs/features/ui-embed.md](features/ui-embed.md) shipped
+- [docs/features/ui-ergonomics.md](features/ui-ergonomics.md) shipped
 - [docs/features/ui-graph.md](features/ui-graph.md) shipped
 - [docs/features/ui-health.md](features/ui-health.md) shipped
 - [docs/features/ui-home.md](features/ui-home.md) shipped
@@ -205,6 +207,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/features/ui-live.md](features/ui-live.md) shipped
 - [docs/features/ui-markdown.md](features/ui-markdown.md) shipped
 - [docs/features/ui-node-bindings.md](features/ui-node-bindings.md) shipped
+- [docs/features/ui-notifications.md](features/ui-notifications.md) shipped
 - [docs/features/ui-round.md](features/ui-round.md) shipped
 - [docs/features/ui-shell.md](features/ui-shell.md) shipped
 - [docs/features/ui-tasks.md](features/ui-tasks.md) shipped
@@ -322,4 +325,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/roadmap/RM-0136.md](roadmap/RM-0136.md) shipped
 - [docs/roadmap/RM-0137.md](roadmap/RM-0137.md) shipped
 - [docs/roadmap/RM-0138.md](roadmap/RM-0138.md) shipped
+- [docs/roadmap/RM-0148.md](roadmap/RM-0148.md) shipped
+- [docs/roadmap/RM-0149.md](roadmap/RM-0149.md) shipped
+- [docs/roadmap/RM-0150.md](roadmap/RM-0150.md) shipped
 - [docs/specs/specengine-platform/03-critique-of-initial-spec.md](specs/specengine-platform/03-critique-of-initial-spec.md) shipped

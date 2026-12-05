@@ -7,9 +7,9 @@ import { useTranslate } from "../i18n";
 // The references' English, merged as this chunk lands (src/i18n/enReferences.ts).
 import "../i18n/enReferences";
 import { DocLink } from "../doc/DocLink";
-import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { notify } from "../ui/notify";
 import { ErrorPanel, Skeleton } from "../ui/states";
 import { useFocusLater } from "../ui/useFocusLater";
 import { shownSlot, shownText } from "../ui/text";
@@ -96,13 +96,12 @@ function InSpecGroup({ project, rows, level }: { project: string; rows: readonly
   );
 }
 
-export function ReferencesPart({ project, on, targets, level }: ReferencesProps) {
+export function ReferencesPart({ project, on, targets, level, place }: ReferencesProps) {
   const t = useTranslate();
   const headingId = useId();
   const section = useRef<HTMLElement>(null);
   const read = useReferences(project, on);
   const failure = useRetainedFailure(read.error, read.isFetching);
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const login = useHubLogin();
   const allows = useAllowed(project);
@@ -110,6 +109,8 @@ export function ReferencesPart({ project, on, targets, level }: ReferencesProps)
   const [open, setOpen] = useState<Open>(null);
   const all = newestFirst(read);
   const first = read.data?.pages[0];
+  /** What the references are under, a list entry's way back. */
+  const link = place ?? null;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = read;
 
   function close(back: () => HTMLElement | null) {
@@ -233,7 +234,8 @@ export function ReferencesPart({ project, on, targets, level }: ReferencesProps)
             close(() => trigger);
           }}
           onAttached={(id) => {
-            announce(t("references.said.attached", { id }));
+            // On its tile now: listed only (docs/features/ui-notifications.md "Description and interactions", 6, row 15).
+            notify({ project, words: [{ key: "references.said.attached", values: { id } }], tone: "success", toast: false, link });
             const { trigger } = open;
             close(() => tileOf(id) ?? trigger);
           }}
@@ -248,7 +250,7 @@ export function ReferencesPart({ project, on, targets, level }: ReferencesProps)
             close(() => trigger);
           }}
           onAdded={(id) => {
-            announce(t("references.said.attached", { id }));
+            notify({ project, words: [{ key: "references.said.attached", values: { id } }], tone: "success", toast: false, link });
             const { trigger } = open;
             close(() => tileOf(id) ?? trigger);
           }}
@@ -274,7 +276,7 @@ export function ReferencesPart({ project, on, targets, level }: ReferencesProps)
             close(() => (trigger.isConnected ? trigger : tileOf(open.reference.id)));
           }}
           onDeleted={() => {
-            announce(t("references.said.deleted", { id: open.reference.id }));
+            notify({ project, words: [{ key: "references.said.deleted", values: { id: open.reference.id } }], tone: "success", toast: false, link });
             // The acts go with the texts: the tombstone's article takes the focus.
             const { id } = open.reference;
             close(() => tileOf(id));

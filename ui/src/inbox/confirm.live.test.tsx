@@ -115,7 +115,7 @@ describe("over the daemon", () => {
     expect(bodies).toEqual([{ question: QUESTION, updated_at: AT }]);
     expect(Object.keys(bodies[0] as object)).toEqual(["question", "updated_at"]);
     expect(urlsOf(fetched).filter((url) => url === CONFIRM)).toHaveLength(2);
-    expect(document.querySelector(".decision-result")?.textContent).toContain("commit 1a2b3c4");
+    expect(document.querySelector("[data-toast-region] .toast-words")?.textContent).toContain("commit 1a2b3c4");
   });
 
   it("a refused review document shows its last note, the dialog open", async () => {

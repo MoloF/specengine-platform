@@ -6,6 +6,7 @@ import { useTranslate } from "../i18n";
 import { fill, slot } from "../i18n/fill";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import { listRefusal } from "../ui/notify";
 import { shownSlot } from "../ui/text";
 
 // Delete… (docs/features/comments.md "UI"; docs/canon/comments.md "Delete"): the page's dialog is the
@@ -34,7 +35,9 @@ export function DeleteDialog({ project, comment, onClose, onDeleted }: { project
     } catch (error) {
       out.current = false;
       setPending(false);
-      setRefusal((last) => ({ text: apiErrorOf(error).message, count: (last?.count ?? 0) + 1 }));
+      const refused = apiErrorOf(error);
+      listRefusal(project, refused, [{ key: "notifications.refusedOn", values: { id: comment.id } }]);
+      setRefusal((last) => ({ text: refused.message, count: (last?.count ?? 0) + 1 }));
     }
   }
 
@@ -46,7 +49,7 @@ export function DeleteDialog({ project, comment, onClose, onDeleted }: { project
 
   return (
     <Dialog title={t("comments.delete.title", { id: comment.id })} onClose={cancel} className="decision-dialog card-dialog">
-      <div className="card-form" aria-busy={pending}>
+      <div className="dialog-body card-form" aria-busy={pending}>
         <p className="dialog-text">{fill(t("comments.delete.text", { who: slot("who") }), { who: <bdi>{shownSlot(comment.actor)}</bdi> })}</p>
         {refusal !== null && (
           <div key={refusal.count} className="refusal" role="alert">
@@ -59,21 +62,21 @@ export function DeleteDialog({ project, comment, onClose, onDeleted }: { project
             </p>
           </div>
         )}
-        <div className="dialog-actions">
-          <button
-            type="button"
-            className="button button-danger"
-            aria-disabled={pending}
-            onClick={() => {
-              void remove();
-            }}
-          >
-            {pending ? t("comments.delete.sending") : t("comments.delete.submit")}
-          </button>
-          <button type="button" className="button" aria-disabled={pending} data-autofocus="" onClick={cancel}>
-            {t("board.dialog.cancel")}
-          </button>
-        </div>
+      </div>
+      <div className="dialog-actions">
+        <button
+          type="button"
+          className="button button-danger"
+          aria-disabled={pending}
+          onClick={() => {
+            void remove();
+          }}
+        >
+          {pending ? t("comments.delete.sending") : t("comments.delete.submit")}
+        </button>
+        <button type="button" className="button" aria-disabled={pending} data-autofocus="" onClick={cancel}>
+          {t("board.dialog.cancel")}
+        </button>
       </div>
     </Dialog>
   );

@@ -1,5 +1,6 @@
 import { memo, useId, useRef, type ReactNode } from "react";
 import type { RoundAnswerEntry, RoundItem } from "../api/types";
+import { openProposal } from "../app/location";
 import { sectionHash } from "../app/routes";
 import { DocLink } from "../doc/DocLink";
 import { AskedFold, ItemLead, RecommendedMark } from "../inbox/ItemLead";
@@ -81,7 +82,6 @@ export const RoundItemCard = memo(function RoundItemCard({
   busy,
   canStage,
   canConfirm,
-  unstageRefusal,
   onDraft,
   onUnstage,
   onConfirm,
@@ -97,7 +97,6 @@ export const RoundItemCard = memo(function RoundItemCard({
   canStage: boolean;
   /** True: a hub's `allowed` lists `confirm`. */
   canConfirm: boolean;
-  unstageRefusal: string | null;
   onDraft: (id: string, draft: Draft) => void;
   onUnstage: (item: RoundItem) => void;
   onConfirm: (item: RoundItem) => void;
@@ -216,7 +215,6 @@ export const RoundItemCard = memo(function RoundItemCard({
       id={item.id}
       review={item}
       busy={busy || !canStage}
-      refusal={unstageRefusal}
       onUnstage={() => {
         onUnstage(item);
       }}
@@ -299,7 +297,17 @@ export const RoundItemCard = memo(function RoundItemCard({
               {t("round.staged")}
             </span>
           )}
-          <a className="round-open" href={sectionHash(project, "inbox", item.id)}>
+          <a
+            className="round-open"
+            href={sectionHash(project, "inbox", item.id)}
+            onClick={(event) => {
+              // A plain click opens the item over the sheet; any other is the browser's (docs/features/ui-ergonomics.md "Description and interactions", 6).
+              if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                openProposal(item.id);
+              }
+            }}
+          >
             {fill(t("round.openInInbox", { id: slot("id") }), { id: <span className="sr-only">{t("round.openInInboxId", { id: item.id })}</span> })}
           </a>
         </header>

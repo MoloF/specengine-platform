@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IMPLICIT_SECTIONS } from "../test/builders";
-import { ALL_SECTIONS, cardPageHash, docOf, docPageHash, flowHash, guideHash, guideRefOf, homeHash, isBareFlow, navOf, parseFlowPlace, parseHash, sectionHash, withDoc, withoutDoc, type FlowPlace } from "./routes";
+import { ALL_SECTIONS, cardPageHash, docOf, docPageHash, flowHash, guideHash, guideRefOf, homeHash, isBareFlow, navOf, parseFlowPlace, parseHash, sectionHash, withDoc, withoutDoc, withoutProposal, withProposal, type FlowPlace } from "./routes";
 import { ru } from "../i18n/ru";
 import { enT, ruT } from "../test/text";
 import { aboutOf, isSectionId, sectionLabel, SECTIONS } from "./sections";
@@ -297,6 +297,31 @@ describe("the document modal's pair (DM-5 of doc-modal)", () => {
     expect(withoutDoc("#/p/inbox")).toBe("#/p/inbox");
     expect(parseFlowPlace(parseHash(withDoc(flow, "X")) as { id: string | null; query?: string })).toEqual(parseFlowPlace(parseHash(flow) as { id: string | null; query?: string }));
     expect(docOf(withDoc("#/p", "docs/a b.md"))).toBe("docs/a b.md");
+  });
+});
+
+// UE5 of docs/features/ui-ergonomics.md "Acceptance criteria" ("Data", The hash pair): Questions' item
+// modal is the `proposal` pair, read on `questions` alone, written as `doc` is.
+describe("the proposal modal's pair (UE5 of ui-ergonomics)", () => {
+  it("reads `proposal` on Questions alone: the first that decodes to a non-empty ID, beside `doc` (M: read on every section)", () => {
+    expect(parseHash("#/harbor-sim/questions?proposal=PR-0007")).toEqual({ type: "section", project: "harbor-sim", section: "questions", id: null, proposal: "PR-0007" });
+    expect(parseHash("#/p/questions?proposal=PR-0007&doc=MEC-MOORING")).toEqual({ type: "section", project: "p", section: "questions", id: null, proposal: "PR-0007", doc: "MEC-MOORING" });
+    expect(parseHash("#/p/questions?proposal=&proposal=%E0%A4%A&proposal=PR-2&proposal=PR-3")).toEqual({ type: "section", project: "p", section: "questions", id: null, proposal: "PR-2" });
+    expect(parseHash("#/p/questions?proposal")).toEqual({ type: "section", project: "p", section: "questions", id: null });
+    for (const hash of ["#/p/inbox?proposal=PR-1", "#/p/board?proposal=PR-1", "#/p?proposal=PR-1", "#/p/mentions?proposal=PR-1"]) {
+      expect([hash, "proposal" in parseHash(hash)]).toEqual([hash, false]);
+    }
+  });
+
+  it("puts one `proposal` pair first and takes every one away; `doc` stays as it stood", () => {
+    expect(withProposal("#/p/questions", "PR-0007")).toBe("#/p/questions?proposal=PR-0007");
+    expect(withProposal("#/p/questions?proposal=PR-1&doc=A", "PR-2")).toBe("#/p/questions?proposal=PR-2&doc=A");
+    expect(withDoc(withProposal("#/p/questions", "PR-0007"), "ID#SEC")).toBe("#/p/questions?proposal=PR-0007&doc=ID%23SEC");
+    expect(withoutProposal("#/p/questions?proposal=PR-0007")).toBe("#/p/questions");
+    expect(withoutProposal("#/p/questions?proposal=PR-0007&doc=A")).toBe("#/p/questions?doc=A");
+    expect(withoutProposal("#/p/questions")).toBe("#/p/questions");
+    expect(withoutDoc("#/p/questions?proposal=PR-0007&doc=A")).toBe("#/p/questions?proposal=PR-0007");
+    expect(parseHash(withProposal("#/p/questions", "PR 1/2"))).toEqual({ type: "section", project: "p", section: "questions", id: null, proposal: "PR 1/2" });
   });
 });
 

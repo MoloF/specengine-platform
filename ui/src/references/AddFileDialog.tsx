@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { apiErrorOf } from "../api/client";
+import type { ApiError } from "../api/types";
 import { useClient } from "../api/provider";
 import { useReferenceWrite } from "../api/referenceQueries";
 import { actingName, useActing } from "../board/acting";
@@ -8,6 +9,7 @@ import { useTranslate } from "../i18n";
 import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { listRefusal } from "../ui/notify";
 import { shownSlot } from "../ui/text";
 import { agentCopyOf, type CopyOutcome } from "./agentCopy";
 import { blobGone, copyRefused, FILE_MAX, guessedClass, needsMatters, PICKER_ACCEPT, sizeWords } from "./labels";
@@ -185,7 +187,9 @@ export function AddFileDialog({ project, on, onClose, onAttached }: { project: s
     } catch (error) {
       // Cancel and a newer pick abort it; they say nothing more.
       if (!isCancel(error)) {
-        setUpload({ phase: "refused", message: apiErrorOf(error).message });
+        const refusal = apiErrorOf(error);
+        listRefusal(project, refusal, [{ key: "references.file.refused" }]);
+        setUpload({ phase: "refused", message: refusal.message });
       }
     }
   }
@@ -219,6 +223,12 @@ export function AddFileDialog({ project, on, onClose, onAttached }: { project: s
     }
   }
 
+  /** An attach refused: the dialog keeps it, in the daemon's words; listed. */
+  function refused(answer: ApiError): string {
+    listRefusal(project, answer, [{ key: "notifications.refusedOn", values: { id: on } }]);
+    return answer.message;
+  }
+
   /** The attach of what was uploaded; a 404 naming a file gone uploads both once more and attaches again. */
   async function attachUploaded(uploaded: Uploaded): Promise<string | null | false> {
     try {
@@ -228,7 +238,7 @@ export function AddFileDialog({ project, on, onClose, onAttached }: { project: s
       const answer = apiErrorOf(error);
       const kept = blobs.current;
       if (kept === null || !blobGone(answer, [uploaded.file.b3, uploaded.copy?.b3 ?? ""])) {
-        return answer.message;
+        return refused(answer);
       }
       const mine = fresh();
       try {
@@ -241,7 +251,7 @@ export function AddFileDialog({ project, on, onClose, onAttached }: { project: s
           return false;
         }
         setUpload({ phase: "done", uploaded });
-        return apiErrorOf(failed).message;
+        return refused(apiErrorOf(failed));
       }
     }
   }

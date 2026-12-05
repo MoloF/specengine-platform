@@ -4,7 +4,7 @@
 // a switch re-renders what shows text, remounting nothing. English is in the main chunk and loads
 // with it, but for the parts a view's chunk brings with it (`addEnglishPart`: the comments', the references'); Russian is a chunk of its own, reached through the one `import("./ru")` below and loaded
 // when a page starts in it or the viewer first chooses it.
-import i18next, { type TFunction } from "i18next";
+import i18next, { type ParseKeys, type TFunction } from "i18next";
 import { useSyncExternalStore } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
 import { isLanguage, type EnglishPart, type Language } from "./catalog";
@@ -14,6 +14,9 @@ export { isLanguage, LANGUAGES, type Language } from "./catalog";
 
 /** i18next's `t`, its keys and placeholders typed by `en` (i18next.d.ts). */
 export type Translate = TFunction;
+
+/** A key `t` takes, a plural group by its base: what a notification keeps of its words, never their text (docs/features/ui-notifications.md "Data"). */
+export type CatalogKey = ParseKeys;
 
 /** Where the choice is kept: one per browser, for every project, local or hub. */
 export const LANGUAGE_KEY = "specengine.language";

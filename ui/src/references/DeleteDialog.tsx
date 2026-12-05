@@ -6,6 +6,7 @@ import { useTranslate } from "../i18n";
 import { fill, slot } from "../i18n/fill";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import { listRefusal } from "../ui/notify";
 import { shownSlot } from "../ui/text";
 import { isLink } from "./labels";
 
@@ -37,7 +38,9 @@ export function DeleteDialog({ project, reference, onClose, onDeleted }: { proje
     } catch (error) {
       out.current = false;
       setPending(false);
-      setRefusal((last) => ({ text: apiErrorOf(error).message, count: (last?.count ?? 0) + 1 }));
+      const refused = apiErrorOf(error);
+      listRefusal(project, refused, [{ key: "notifications.refusedOn", values: { id: reference.id } }]);
+      setRefusal((last) => ({ text: refused.message, count: (last?.count ?? 0) + 1 }));
     }
   }
 
@@ -49,7 +52,7 @@ export function DeleteDialog({ project, reference, onClose, onDeleted }: { proje
 
   return (
     <Dialog title={t("references.delete.title", { id: reference.id })} onClose={cancel} className="decision-dialog card-dialog">
-      <div className="card-form" aria-busy={pending}>
+      <div className="dialog-body card-form" aria-busy={pending}>
         <p className="dialog-text">
           {fill(isLink(reference) ? t("references.delete.textLink", { who: slot("who") }) : t("references.delete.text", { who: slot("who") }), { who: <bdi>{shownSlot(reference.actor)}</bdi> })}
         </p>
@@ -64,21 +67,21 @@ export function DeleteDialog({ project, reference, onClose, onDeleted }: { proje
             </p>
           </div>
         )}
-        <div className="dialog-actions">
-          <button
-            type="button"
-            className="button button-danger"
-            aria-disabled={pending}
-            onClick={() => {
-              void remove();
-            }}
-          >
-            {pending ? t("references.delete.sending") : t("references.delete.submit")}
-          </button>
-          <button type="button" className="button" aria-disabled={pending} data-autofocus="" onClick={cancel}>
-            {t("board.dialog.cancel")}
-          </button>
-        </div>
+      </div>
+      <div className="dialog-actions">
+        <button
+          type="button"
+          className="button button-danger"
+          aria-disabled={pending}
+          onClick={() => {
+            void remove();
+          }}
+        >
+          {pending ? t("references.delete.sending") : t("references.delete.submit")}
+        </button>
+        <button type="button" className="button" aria-disabled={pending} data-autofocus="" onClick={cancel}>
+          {t("board.dialog.cancel")}
+        </button>
       </div>
     </Dialog>
   );

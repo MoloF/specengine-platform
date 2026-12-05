@@ -2,6 +2,7 @@ import { type DragEvent, type ReactNode } from "react";
 import type { CardFlow } from "../api/types";
 import { useTranslate, type Translate } from "../i18n";
 import { around } from "../i18n/fill";
+import { Icon } from "../ui/Icon";
 import { Lozenge, type LozengeLook } from "../ui/Lozenge";
 import { outsideLook, statusLook } from "./category";
 import { COLUMN_SHOWN, type BoardColumnCell, type BoardColumnHead } from "./filter";
@@ -39,13 +40,48 @@ function headLook(head: BoardColumnHead, flow: CardFlow | undefined, t: Translat
 /**
  * A column's head in the board's sticky header row: its category's lozenge, its title as stored, and
  * how many cards stand in it across every lane (docs/features/design-foundation.md "The Board"). A
- * filter or a lane never changes which heads stand, so none of them moves.
+ * filter or a lane never changes which heads stand, so none of them moves. A column of the flow (never
+ * "Not in the flow") has a toggle, a button named by its title with `aria-expanded`, the lozenge its
+ * label; collapsed, the head is written down the narrow column, toggle, lozenge, count
+ * (docs/features/ui-ergonomics.md "Description and interactions", 4).
  */
-export function BoardColumnHeader({ head, flow, id, count }: { head: BoardColumnHead; flow: CardFlow | undefined; id: string; count: number }) {
+export function BoardColumnHeader({
+  head,
+  flow,
+  id,
+  count,
+  folded = false,
+  onToggle,
+}: {
+  head: BoardColumnHead;
+  flow: CardFlow | undefined;
+  id: string;
+  count: number;
+  /** The column is collapsed. */
+  folded?: boolean;
+  /** Collapses or expands the column; absent: no toggle ("Not in the flow"). */
+  onToggle?: (column: string) => void;
+}) {
   const t = useTranslate();
+  const { column } = head;
+  const classes = ["board-column-title", column === null && "board-column-title-outside", folded && "board-column-title-collapsed"].filter(Boolean).join(" ");
   return (
-    <h2 id={id} className={head.column === null ? "board-column-title board-column-title-outside" : "board-column-title"} data-column-head={head.key}>
-      <Lozenge {...headLook(head, flow, t)} />
+    <h2 id={id} className={classes} data-column-head={head.key}>
+      {column === null || onToggle === undefined ? (
+        <Lozenge {...headLook(head, flow, t)} />
+      ) : (
+        <button
+          type="button"
+          className="board-column-toggle"
+          aria-expanded={!folded}
+          onClick={() => {
+            onToggle(column);
+          }}
+        >
+          <Icon name={folded ? "laneClosed" : "laneOpen"} />
+          <Lozenge {...headLook(head, flow, t)} />
+        </button>
+      )}
       <Count count={count} />
     </h2>
   );
@@ -63,6 +99,7 @@ export function BoardColumn({
   flow,
   labelledBy,
   collapsed,
+  folded = false,
   expanded,
   dropping,
   dropAtEnd,
@@ -80,6 +117,8 @@ export function BoardColumn({
   labelledBy: string;
   /** Its lane is collapsed: the count stands, no card. */
   collapsed: boolean;
+  /** Its column is collapsed: no card, and a drop lands last, as on an expanded cell's empty space. */
+  folded?: boolean;
   expanded: boolean;
   /** A card is being dragged. */
   dropping: boolean;
@@ -117,7 +156,7 @@ export function BoardColumn({
     }
   }
 
-  const classes = ["board-cell", cell.column === null && "board-cell-outside", collapsed && "board-cell-collapsed"].filter(Boolean).join(" ");
+  const classes = ["board-cell", cell.column === null && "board-cell-outside", collapsed && "board-cell-collapsed", folded && !collapsed && "board-cell-folded"].filter(Boolean).join(" ");
   return (
     <section className={classes} aria-labelledby={labelledBy} data-lane={cell.key} data-cell-column={cell.column ?? ""} onDragOver={over} onDragLeave={left} onDrop={dropped}>
       <p className="board-cell-title" aria-hidden="true">
@@ -126,6 +165,9 @@ export function BoardColumn({
       </p>
       {collapsed ? (
         <p className="board-cell-count muted">{t("board.lanes.count", { count: cell.count })}</p>
+      ) : folded ? (
+        // Its head counts it; the cell stays to take a drop.
+        null
       ) : (
         <>
           {note}

@@ -9,6 +9,8 @@ import { aCard, aCardList, aCardRow, aComment, aCommentList, aTaskEntry, aTaskPa
 import { renderApp } from "../test/render";
 import { sentence } from "../test/text";
 import { argsOf, stubClient, type StubClient } from "../test/stubClient";
+import { expectFrame } from "../test/frame";
+import { listed, toastsShown } from "../test/toasts";
 
 // docs/features/comments.md "UI" and CM18, over the stub board: the Comments part in a task's modal
 // (its page draws the same CardView). The thread oldest first with replies under their comment and a
@@ -195,6 +197,10 @@ describe("the composer", () => {
     await waitFor(() => {
       expect(within(shown).getByLabelText<HTMLTextAreaElement>("New comment").value).toBe("");
     });
+    // In the thread now: one read entry, no toast, its line spoken once (docs/features/ui-notifications.md "Acceptance criteria", NT9).
+    expect(toastsShown()).toHaveLength(0);
+    expect(listed().map(({ tone, read, words, link }) => ({ tone, read, key: words[0]?.key, link }))).toEqual([{ tone: "success", read: true, key: "comments.said.added", link: "#/alpha/board/C-0007" }]);
+    expect(document.querySelector('[data-live-region] [aria-live="polite"]')?.textContent).toMatch(/^Commented CM-/);
   });
 
   it("keeps the text and says the daemon's words when a post is refused", async () => {
@@ -311,7 +317,9 @@ describe("Edit, one's own (CM18: a 409 keeps the draft)", () => {
     await waitFor(() => {
       expect(within(shown).queryByLabelText("Edit CM-0015")).toBeNull();
     });
-    expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe("CM-0015 is deleted: nothing changed");
+    // The edit is gone with its comment: an error toast, its words and the daemon's spoken (docs/features/ui-notifications.md).
+    expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe("The daemon refused the write on CM-0015. CM-0015 is deleted: nothing changed");
+    expect(document.querySelector("[data-toast-region] .toast-error .toast-words")?.textContent).toBe("The daemon refused the write on CM-0015.");
     await within(entry(shown, "CM-0015")).findByText(sentence(/^Deleted by mira, /));
     expect(shown.textContent).not.toContain("Changed since you opened it");
   });
@@ -367,6 +375,8 @@ describe("Delete, through a dialog (CM18: ActOff where `allowed` lacks delete_co
     fireEvent.click(trigger);
     let dialog = await screen.findByRole("dialog", { name: "Delete CM-0012?" });
     expect(dialog.textContent).toContain("The text of every version of mira's comment is erased; the thread keeps who deleted it and when.");
+    // One frame (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+    expectFrame(dialog);
     // Cancel takes the focus first: a stray Enter deletes nothing.
     expect(document.activeElement?.textContent).toBe("Cancel");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

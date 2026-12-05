@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type MouseEvent } from "react";
-import { docOf, withDoc, withoutDoc } from "./routes";
+import { docOf, withDoc, withoutDoc, withoutProposal, withProposal } from "./routes";
 
 // The hash is the route. Section and project changes push a history entry (links, pushHash);
 // a selection inside a view replaces the current one (replaceHash). The document modal is the hash's
@@ -101,6 +101,33 @@ export function forgetDoc(): HTMLElement | SVGElement | null {
   docPushed = false;
   docOpener = null;
   return opener;
+}
+
+/** Questions' proposal modal's entry was pushed by this page: its close goes back. Forgotten once the modal is gone. */
+let proposalPushed = false;
+
+/**
+ * Opens Questions' proposal modal on `id` over the current route: one pushed entry, as the document
+ * modal's (docs/features/ui-ergonomics.md "Description and interactions", 6).
+ */
+export function openProposal(id: string): void {
+  proposalPushed = true;
+  pushHash(withProposal(window.location.hash, id));
+}
+
+/** Esc and Close: back when this page pushed the modal's entry, else the hash without `proposal` in its place. */
+export function closeProposal(): void {
+  if (proposalPushed) {
+    proposalPushed = false;
+    window.history.back();
+  } else {
+    replaceHash(withoutProposal(window.location.hash), { keepDoc: false });
+  }
+}
+
+/** The proposal modal is gone (closed, Back, a push): its entry is no longer this page's to go back to. */
+export function forgetProposal(): void {
+  proposalPushed = false;
 }
 
 /**

@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [guide]
 owner: owner
-reviewed: 2026-11-24
+reviewed: 2026-12-06
 summarises: [docs/canon/architecture.md#apply, docs/canon/architecture.md#control, docs/canon/proposal-apply.md#consent, docs/canon/proposal-queue.md#commands, docs/canon/agent-intake.md#tools, docs/canon/decision-staging.md#rule, docs/canon/hub-confirm.md#rules]
 ---
 
@@ -59,7 +59,7 @@ rejected PR-0008
 
 ### Screen
 
-Inbox lists open items. Accept and Reject open a dialog that stages your choice. On a local daemon the staged choice is confirmed on the terminal (`spec approve PR-0007`), shown there as staged. On a hub, a `[team]` lead or owner presses Confirm: one click, one commit in the hub's checkout under their login (`guide:hub#GD-HUB-CONFIRM-ONE-CLICK`).
+Inbox lists open items. Accept and Reject open a dialog that stages your choice. On a local daemon the staged choice is confirmed on the terminal (`spec approve PR-0007`), shown there as staged. On a hub, a `[team]` lead or owner presses Confirm: one click, one commit in the hub's checkout under their login (`guide:hub#GD-HUB-CONFIRM-ONE-CLICK`). To go faster, Shift+A or Shift+R (or Shift with a click on Accept or Reject) opens one dialog per item: pick, Stage, then, where your login confirms, Enter on Confirm once the question shows; it then shows the next item and sends nothing for it until you act. Locally it stages and moves on.
 
 ## Where it lives
 

@@ -3,12 +3,12 @@ class: canon
 tier: 2
 scope: [ui]
 owner: owner
-reviewed: 2026-11-23
+reviewed: 2026-12-05
 ---
 
 # UI design: themes, the scale, primitives, the work item
 
-`design-foundation` (RM-0093; no ADR) on the owner's answers of 2026-11-10: two themes, Inter, a mature tracker's look. The numbers follow the Atlassian Design System's public tokens (Apache-2.0); no Atlassian name, logo, font or illustration, the accent SpecEngine's own. Code: `ui/src/styles/`, `src/ui/`, `src/app/theme.ts`, `src/board/category.ts`.
+`design-foundation` (RM-0093; no ADR) on the owner's answers of 2026-11-10: two themes, Inter, a mature tracker's look. The numbers follow the Atlassian Design System's public tokens (Apache-2.0); no Atlassian name, logo, font or illustration, the accent SpecEngine's own. Code: `ui/src/styles/`, `src/ui/`, `src/app/theme.ts`, `src/board/category.ts`. Dialogs, their frame and focus trap: `ui-dialogs.md`.
 
 ## The rule
 
@@ -31,7 +31,7 @@ One file, `src/styles/tokens.css`, holds every colour literal, in both themes, a
 
 - **Type.** `--font-sans` is `"Inter"`, then the system stack; `--font-mono` unchanged. Steps, size/line in rem, as `--font-size-<step>` and `--line-height-<step>`: small 12/16 (labels, lozenges, badges, kbd), body 14/20 (the chrome), document 16/24 (a document's or a task's text, at most `--reading-width` 68ch), heading-s 16/20, heading-m 20/24 (`h2`), heading-l 24/28 (`h1`), code 12/20. Weights `--font-weight-regular|medium|semibold|bold`, 400 to 700.
 - **Space.** `--space-025` to `--space-600`: 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48 px. Radii `--radius-xs|s|control|m|l|xl` 2, 4, 6, 8, 12, 16 px and `--radius-full` 999 px; borders 1 px, focus and selection 2 px.
-- **Size.** Controls `--control-height` 32 px, compact 24 px; `--target-min` 24 px; `--nav-height` 48 px; `--issue-side-width` 360 px beside `--issue-main-min` 320 px; `--modal-width-s|m|xl` 600, 800, 1200 px; `--empty-state-width` 464 px; `--lozenge-height` 20 px, `--lozenge-max-width` 200 px.
+- **Size.** Controls `--control-height` 32 px, compact 24 px; `--target-min` 24 px; `--nav-height` 48 px; `--issue-side-width` 360 px beside `--issue-main-min` 320 px; `--modal-width-s|m|xl` 600, 800, 1200 px; `--modal-height` 960 px, the dialogs' one frame (`ui-dialogs.md`); a Board column `--board-column-open` `minmax(14rem, 1fr)`, collapsed `--board-column-collapsed` 48 px; `--empty-state-width` 464 px; `--lozenge-height` 20 px, `--lozenge-max-width` 200 px.
 
 ## Guards and exceptions
 
@@ -57,19 +57,15 @@ In `src/ui/`, each with its test:
 
 ## The work item
 
-`CardModal` (`view: (frame: {heading, tools}) => ReactNode`, by `Dialog`'s `frame`) and `CardPage` render one `CardView` (`CardPanel.tsx`) in an `IssueView`; a document's, `DocFrame` (`doc-view.md`). Routes, history, focus and writes: `board-screen.md` "The card modal and page".
+`CardModal` (`view: (frame: {heading, tools}) => ReactNode`, by `Dialog`'s `frame`) and `CardPage` render one `CardView` (`CardPanel.tsx`) in an `IssueView`; a document's, `DocFrame` (`doc-view.md`); a proposal's over Questions, `ProposalModal` (`round-ui.md` "Screen"). Routes, history, focus and writes: `board-screen.md` "The card modal and page".
 - **Head.** Breadcrumbs Project (`#/<p>`), Board, the parent card (its modal, replacing the entry), the card's ID current; the tools on that line (modal: Open as a page, Close; page: Open on the board); the title, the modal's focused `h2` or the page's `h1`; the acts Accept (primary, in `accept.from` only), Hand off, Return…, Ask a question…, Record a decision…, Edit, Assign, Cancel task (subtle, last), a mandate moving some after Accept (`card-mandate.md`).
 - **Main.** Mark and Clear, Changed above, return reason, acceptance, cancellation; Goal and Criteria at the document step; Source; Subtasks (`card-progress.md`), Decisions from subtasks; Evidence; Activity (`card-questions.md`), References, Comments.
 - **Side**, at most 360 px. Status: the lozenge, then Move, compact, none on a closed card. Details: Assignee, Reviewer, Mandate, Flow, Due, Estimate, Discipline, Parent, Corrects, Created by, Created at, empty ones under More fields. Agent tasks, collapsed: `card-tasks.md` "Screen".
-- **Width.** One column, main first, under 44.5rem of its own width (`@container issue-view`); DOM order main, side. The modal: 1200 px or the viewport less 2rem, its head still; at two columns Main and the side scroll apart (`overscroll-behavior: contain`, each padded for focus rings), at one the body; under 36rem the screen, scrolling as one. The page, at most 1200 px, scrolls. A pane (`layout="pane"`: Inbox's proposal, the Spec tree's node, an Agent task): DOM order side, main; one column until 60rem, then main left; an `:empty` side hidden, the pane one column by `:has()`.
-
-## The focus trap
-
-`Dialog.tsx` `focusables(root)` lists drawn stops only: `isTabStop(element, root)` skips one inside `[hidden]` or `[inert]`, `display: none`, `visibility: hidden`, or boxless while the dialog has a box. From the title focused by script, Tab goes to the next stop after it in the DOM and Shift+Tab to the last; elsewhere both wrap. `frame?: (heading) => ReactNode` lays the `h2` among the caller's parts.
+- **Width.** One column, main first, under 44.5rem of its own width (`@container issue-view`); DOM order main, side. The modal: the dialogs' one frame (`ui-dialogs.md`), its head still; at two columns Main and the side scroll apart (`overscroll-behavior: contain`, each padded for focus rings), at one the body; under 36rem the screen, scrolling as one. The page, at most 1200 px, scrolls. A pane (`layout="pane"`: Inbox's proposal, the Spec tree's node, an Agent task): DOM order side, main; one column until 60rem, then main left; an `:empty` side hidden, the pane one column by `:has()`.
 
 ## The header
 
-One row of `--nav-height`, `flex-wrap: nowrap` from 68.75rem (a failed project read wraps), controls 32 px at 14/20: brand, Project, Department, config notes, Language, Theme, the mock indicator, Jump to, Shortcuts. A select shows its value after an icon, its label visually hidden, `flex: none`, `field-sizing: content` up to 13rem. Below 100rem the config notes show icon and count, the mock indicator "Mock data" without the scenario; below 80rem Jump to and Shortcuts are icon-only. Names stay. Nav items are 32 px, the current in accent on `--surface-selected`. The body and sticky panes offset by `--nav-height`: one row.
+One row of `--nav-height`, `flex-wrap: nowrap` from 68.75rem (a failed project read wraps), controls 32 px at 14/20: brand, Project, Department, config notes, Language, Theme, the mock indicator, Jump to, Shortcuts, Notifications (a bell, icon only: `ui-notifications.md` "The list"). A select shows its value after an icon, its label visually hidden, `flex: none`, `field-sizing: content` up to 13rem. Below 100rem the config notes show icon and count, the mock indicator "Mock data" without the scenario; below 80rem Jump to and Shortcuts are icon-only. Names stay. Nav items are 32 px, the current in accent on `--surface-selected`. The body and sticky panes offset by `--nav-height`: one row.
 
 ## Fonts
 

@@ -1,10 +1,12 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ClientError } from "../api/client";
 import type { Proposal, QueueEvent } from "../api/types";
 import { aProposal, entryOf, noReview } from "../test/builders";
 import { renderApp } from "../test/render";
+import { expectFrame } from "../test/frame";
 import { argsOf, STAGED_AT, STAGED_SHOWN, stubClient, type StubClient } from "../test/stubClient";
+import { listed } from "../test/toasts";
 
 // AC-05, AC-07, AC-12, AC-13, AC-14 of docs/features/ui-shell.md, on a stub client; AC-14 of
 // docs/features/decision-staging.md (its UI part): Accept and Reject stage the owner's choice, one
@@ -78,6 +80,16 @@ function assertiveRegion(): HTMLElement {
     throw new Error("no assertive live region");
   }
   return region;
+}
+
+/** The toast holding `words` (a text or an element in it), in the region outside the app's root (docs/features/ui-notifications.md). */
+function toastOf(words: string | HTMLElement): HTMLElement {
+  const inside = typeof words === "string" ? Array.from(document.querySelectorAll<HTMLElement>("[data-toast-region] .toast-words")).find((element) => element.textContent === words) : words;
+  const toast = inside?.closest<HTMLElement>("[data-toast-region] .toast");
+  if (toast === null || toast === undefined) {
+    throw new Error(`no toast says ${typeof words === "string" ? words : words.textContent}`);
+  }
+  return toast;
 }
 
 /** Whether the element sits in an inert subtree (jsdom keeps `inert` as a plain property). */
@@ -229,6 +241,8 @@ describe("the Inbox on a stub client", () => {
     ]);
     fireEvent.keyDown(selectedOption(list), { key: "?" });
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    // The shortcuts are one more dialog of the one frame (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+    expectFrame(dialog);
     expect(Array.from(dialog.querySelectorAll("kbd"), (key) => key.textContent)).toEqual([
       "j",
       "Down arrow",
@@ -238,6 +252,9 @@ describe("the Inbox on a stub client", () => {
       "r",
       "c",
       "d",
+      // The fast dialog's keys (docs/features/inbox-fast-confirm.md "Acceptance criteria", FC10).
+      "Shift+A",
+      "Shift+R",
       "Cmd-K",
       "Ctrl-K",
       "?",
@@ -778,8 +795,9 @@ describe("decisions: Accept and Reject stage (AC-14, AC-14 of decision-staging)"
   it("sends one call for a double click and for two submits in one tick, with the updated_at it read", async () => {
     const { client, dialog } = await openReject();
     const held = holdNextStage(client);
-    const submit = within(dialog).getByRole("button", { name: "Stage reject" });
-    const form = submit.closest("form");
+    const submit = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Stage reject" });
+    // The submit stands in the frame's action row and names its form (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+    const form = submit.form;
     if (form === null) {
       throw new Error("no form");
     }
@@ -1034,7 +1052,7 @@ describe("decisions: Accept and Reject stage (AC-14, AC-14 of decision-staging)"
     expect(client.stageDecision).toHaveBeenCalledTimes(1);
   });
 
-  it("speaks a refusal answered after the owner went Back, in the daemon's words", async () => {
+  it("speaks a refusal answered after the owner went Back, in the daemon's words, and raises an error toast linking the item (NT8)", async () => {
     const client = stubClient(QUEUE);
     const message = "spec: the queue cannot be read: database is locked";
     let refuse: () => void = () => undefined;
@@ -1054,6 +1072,9 @@ describe("decisions: Accept and Reject stage (AC-14, AC-14 of decision-staging)"
     await waitFor(() => {
       expect(assertiveRegion().textContent).toBe(`The daemon refused to stage the decision on PR-1; nothing changed. ${message}`);
     });
+    const toast = toastOf(`The daemon refused to stage the decision on PR-1; nothing changed. ${message}`);
+    expect(toast.classList.contains("toast-error")).toBe(true);
+    expect(within(toast).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("#/alpha/inbox/PR-1");
     expect(window.location.hash).toBe("#/alpha/tasks");
     expect(document.activeElement).toBe(tasks);
   });
@@ -1215,6 +1236,9 @@ describe("a staged choice on the card (AC-14 of decision-staging)", () => {
         ["alpha", "PR-0004", { decision: "approve", option: 2, answer: null, canon: null, editorial: null, note: "keep the cap" }, "2026-10-01T10:00:00Z"],
       ]);
       expect(politeRegion().textContent).toBe(`Staged Accept on PR-0004 at ${STAGED_SHOWN}; nothing is applied yet. Confirm it on a terminal: spec approve PR-0004.`);
+      // Shown in place: one read entry with its command, no toast (docs/features/ui-notifications.md "Acceptance criteria", NT9).
+      expect(document.querySelectorAll("[data-toast-region] .toast")).toHaveLength(0);
+      expect(listed().map(({ tone, read, command, link }) => ({ tone, read, command, link }))).toEqual([{ tone: "success", read: true, command: "spec approve PR-0004", link: "#/alpha/inbox/PR-0004" }]);
       const staged = await stagedRegion();
       expect(staged.querySelector(".staged-line")?.textContent).toBe(`Staged ${STAGED_SHOWN}. Confirm on a terminal: spec approve PR-0004`);
       expect(staged.querySelector("time")?.getAttribute("datetime")).toBe(STAGED_AT);
@@ -1282,7 +1306,7 @@ describe("a staged choice on the card (AC-14 of decision-staging)", () => {
     expect(within(list).getAllByRole("option")[0]?.querySelector(".staged-mark")).toBeNull();
   });
 
-  it("shows a refused unstage in the daemon's words on the card", async () => {
+  it("says a refused unstage in an error toast, in the daemon's words, the staged choice left in place (NT8)", async () => {
     const queue = STAGING.map((proposal) =>
       proposal.id === "PR-0004" ? { ...proposal, staged: { decision: "reject" as const, reason: "dup" }, staged_at: "2026-10-06T08:00:00Z" } : proposal,
     );
@@ -1290,9 +1314,39 @@ describe("a staged choice on the card (AC-14 of decision-staging)", () => {
     const message = "`PR-0004` is approved, not open: nothing changed";
     client.unstageDecision.mockRejectedValueOnce(new ClientError({ status: 409, message }));
     fireEvent.click(within(await stagedRegion()).getByRole("button", { name: "Unstage PR-0004" }));
-    const alert = await within(await stagedRegion()).findByRole("alert");
-    expect(alert.textContent).toBe(`The daemon refused to unstage it; nothing changed.${message}`);
-    expect(assertiveRegion().textContent).toBe(`The daemon refused to unstage PR-0004; nothing changed. ${message}`);
+    const said = `The daemon refused to unstage PR-0004; nothing changed. ${message}`;
+    await waitFor(() => {
+      expect(assertiveRegion().textContent).toBe(said);
+    });
+    const toast = toastOf(said);
+    expect(toast.classList.contains("toast-error")).toBe(true);
+    expect(within(toast).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("#/alpha/inbox/PR-0004");
+    // Nothing of it in the pane (M: keep it inline).
+    expect(within(await stagedRegion()).queryByRole("alert")).toBeNull();
+    expect(within(await stagedRegion()).getByRole("button", { name: "Unstage PR-0004" })).toBeTruthy();
+  });
+
+  it("NT5: Esc in an open DecisionDialog closes it and leaves the toasts; a press on a toast keeps focus in the dialog", async () => {
+    const queue = STAGING.map((proposal) =>
+      proposal.id === "PR-0004" ? { ...proposal, staged: { decision: "reject" as const, reason: "dup" }, staged_at: "2026-10-06T08:00:00Z" } : proposal,
+    );
+    const { client } = await openInbox(queue, "#/alpha/inbox/PR-0004");
+    client.unstageDecision.mockRejectedValueOnce(new ClientError({ status: 409, message: "nothing changed" }));
+    fireEvent.click(within(await stagedRegion()).getByRole("button", { name: "Unstage PR-0004" }));
+    const toast = await waitFor(() => toastOf("The daemon refused to unstage PR-0004; nothing changed. nothing changed"));
+    await within(screen.getByRole("article")).findByRole("heading", { level: 3, name: "Provenance" });
+    fireEvent.click(within(screen.getByRole("article")).getByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reject PR-0004" });
+    const field = within(dialog).getByLabelText("Reason (required)");
+    field.focus();
+    expect(isInert(toast)).toBe(false);
+    expect(fireEvent.mouseDown(within(toast).getByRole("button", { name: "Details" }))).toBe(false);
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(toast.isConnected).toBe(true);
   });
 
   it("offers no command and no Copy for an ID not of the form PR-NNNN: Copy never holds free text", async () => {
@@ -1339,19 +1393,19 @@ describe("a stage changed outside this tab (AC-14 of decision-staging)", () => {
 
   const OUTSIDE = { decision: "approve", option: 1, answer: null, canon: null, editorial: null, note: "from elsewhere", span_hash: null };
 
-  it("an outside stage raises an alert naming the proposal and its time; Dismiss takes it away", async () => {
+  it("an outside stage raises a sticky warning toast naming the proposal and its time, spoken assertively once; Dismiss takes it away (NT10)", async () => {
     const { client, emit } = live(STAGING);
     renderApp(client, "#/alpha/inbox/PR-0005");
     await screen.findByRole("article");
     emit({ seq: 30, type: "proposal.staged", payload: { id: "PR-0004", staged: OUTSIDE, staged_at: "2026-10-06T09:20:00Z" } });
-    const alert = await screen.findByText("The staged decision on PR-0004 changed outside this tab");
-    const notice = alert.closest<HTMLElement>('[role="alert"]');
-    if (notice === null) {
-      throw new Error("the alert has no role");
-    }
-    expect(notice.textContent).toContain("2026-10-06T09:20:00Z");
+    const notice = toastOf(await screen.findByText("The staged decision on PR-0004 changed outside this tab"));
+    expect(notice.classList.contains("toast-warning")).toBe(true);
+    expect(notice.textContent).toContain("2026-10-06 09:20 UTC");
+    expect(assertiveRegion().textContent).toContain("The staged decision on PR-0004 changed outside this tab");
     expect(within(notice).getByRole("link", { name: "Show PR-0004 in the Inbox" }).getAttribute("href")).toBe("#/alpha/inbox/PR-0004");
-    fireEvent.click(within(notice).getByRole("button", { name: "Dismiss" }));
+    // No alert above the view any more.
+    expect(document.querySelector("main .notice-outside-stage, main [role='alert']")).toBeNull();
+    fireEvent.click(within(notice).getByRole("button", { name: "Dismiss notification" }));
     await waitFor(() => {
       expect(screen.queryByText("The staged decision on PR-0004 changed outside this tab")).toBeNull();
     });
@@ -1362,8 +1416,52 @@ describe("a stage changed outside this tab (AC-14 of decision-staging)", () => {
     renderApp(client, "#/alpha/inbox");
     await screen.findByRole("article");
     emit({ seq: 31, type: "proposal.unstaged", payload: { id: "PR-0005" } });
-    const alert = (await screen.findByText("The staged decision on PR-0005 was removed outside this tab")).closest('[role="alert"]');
-    expect(alert?.textContent).toContain("Nothing is staged for it now.");
+    const notice = toastOf(await screen.findByText("The staged decision on PR-0005 was removed outside this tab"));
+    expect(notice.textContent).toContain("Nothing is staged for it now.");
+  });
+
+  it("raises another project's outside change of the same sequence number: two warnings, each spoken (M: the guard keyed by seq alone)", async () => {
+    const { client, emit } = live(STAGING);
+    renderApp(client, "#/alpha/inbox");
+    await screen.findByRole("article");
+    emit({ seq: 30, type: "proposal.staged", payload: { id: "PR-0004", staged: OUTSIDE, staged_at: "2026-10-06T09:20:00Z" } });
+    expect(toastOf(await screen.findByText("The staged decision on PR-0004 changed outside this tab")).classList.contains("toast-warning")).toBe(true);
+    // beta's tail numbers its own events: its first change may be 30 too.
+    window.location.hash = "#/beta/inbox";
+    await waitFor(() => {
+      expect(client.getInbox.mock.calls.some(([project]) => project === "beta")).toBe(true);
+    });
+    emit({ seq: 30, type: "proposal.staged", payload: { id: "PR-0005", staged: OUTSIDE, staged_at: "2026-10-06T09:30:00Z" } });
+    const second = toastOf(await screen.findByText("The staged decision on PR-0005 changed outside this tab"));
+    expect(second.classList.contains("toast-warning")).toBe(true);
+    expect(assertiveRegion().textContent).toContain("The staged decision on PR-0005 changed outside this tab");
+    // The second replaced the first in its slot: one warning drawn, the newer.
+    expect(document.querySelectorAll("[data-toast-region] .toast-warning")).toHaveLength(1);
+  });
+
+  it("keeps the outside change on every screen of the project until dismissed, the next one replacing it, listing nothing; opening the list leaves it (NT10)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { client, emit } = live(STAGING);
+    renderApp(client, "#/alpha/inbox");
+    await screen.findByRole("article");
+    emit({ seq: 32, type: "proposal.staged", payload: { id: "PR-0004", staged: OUTSIDE, staged_at: "2026-10-06T09:20:00Z" } });
+    await screen.findByText("The staged decision on PR-0004 changed outside this tab");
+    // Sticky: still there ten minutes on (M: auto-dismiss it).
+    act(() => {
+      vi.advanceTimersByTime(600_000);
+    });
+    window.location.hash = "#/alpha/board";
+    expect(await screen.findByRole("heading", { level: 1, name: "Board" })).toBeTruthy();
+    expect(screen.getByText("The staged decision on PR-0004 changed outside this tab")).toBeTruthy();
+    emit({ seq: 33, type: "proposal.unstaged", payload: { id: "PR-0005" } });
+    await screen.findByText("The staged decision on PR-0005 was removed outside this tab");
+    expect(document.querySelectorAll("[data-toast-region] .toast")).toHaveLength(1);
+    // No entry: the list is empty, and opening it leaves the warning (M: clear it with the list).
+    const bell = screen.getByRole("button", { name: "Notifications" });
+    fireEvent.click(bell);
+    expect(await screen.findByRole("heading", { name: "No notifications on this tab" })).toBeTruthy();
+    expect(screen.getByText("The staged decision on PR-0005 was removed outside this tab")).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it("this tab's own stage and unstage raise none, their events before or after the answer", async () => {
@@ -1740,8 +1838,63 @@ describe("a routed proposal the inbox does not list (inbox-closed-link)", () => 
     await waitFor(() => {
       expect(document.activeElement).toBe(selectedOption(list));
     });
-    expect(document.querySelector(".decision-result")?.textContent).toBe("Confirmed PR-0001: applied as commit 1a2b3c4, in this hub's checkout; this click pushes nothing.");
+    // The result line as before, now a toast outside the view (docs/features/ui-notifications.md "Acceptance criteria", NT1).
+    expect(toastOf("Confirmed PR-0001: applied as commit 1a2b3c4, in this hub's checkout; this click pushes nothing.")).toBeTruthy();
+    expect(document.querySelector(".decision-result")).toBeNull();
     expect(screen.queryByText("This proposal is no longer in the inbox. It is shown to read; nothing here decides it.")).toBeNull();
+  });
+
+  it("NT1: a stage, an unstage and a confirm draw no line in the view: its children stay the same elements, the confirm's words in a toast outside the app's root", async () => {
+    const client = closedClient([FIRST, SECOND]);
+    client.getIdentity.mockResolvedValue({ login: "mira" });
+    client.getTeam.mockResolvedValue({ login: "mira", name: "Mira K", allowed: ["stage", "accept", "clear", "group_clear", "confirm"] });
+    client.getConfirm.mockImplementation((_project, id) => Promise.resolve({ id, question: `apply ${id}? [y/N]`, updated_at: STAGED_AT }));
+    client.confirmProposal.mockImplementation((_project, id) => {
+      client.state.proposals = client.state.proposals.filter((proposal) => proposal.id !== id);
+      return Promise.resolve(aProposal({ id, status: "applied", applied_commit: "1a2b3c4" }));
+    });
+    renderApp(client, "#/alpha/inbox/PR-0001");
+    const view = document.querySelector<HTMLElement>(".view.inbox");
+    const children = () => Array.from(view?.children ?? []);
+    const before = children();
+    const card = await screen.findByRole("article");
+    await within(card).findByRole("heading", { level: 3, name: "Provenance" });
+    const settled = children();
+    // Stage, through its dialog.
+    fireEvent.click(within(card).getByRole("button", { name: "Accept" }));
+    const dialog = await screen.findByRole("dialog", { name: "Accept PR-0001" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Stage/ }));
+    await stagedRegion();
+    expect(children()).toEqual(settled);
+    // Unstage.
+    fireEvent.click(within(await stagedRegion()).getByRole("button", { name: "Unstage PR-0001" }));
+    await waitFor(() => {
+      expect(within(screen.getByRole("article")).queryByRole("region", { name: "Staged decision" })).toBeNull();
+    });
+    expect(children()).toEqual(settled);
+    // Stage again, then Confirm.
+    await within(screen.getByRole("article")).findByRole("heading", { level: 3, name: "Provenance" });
+    fireEvent.click(within(screen.getByRole("article")).getByRole("button", { name: "Accept" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Accept PR-0001" })).getByRole("button", { name: /^Stage/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm PR-0001" }));
+    const confirming = await screen.findByRole("dialog", { name: "Confirm PR-0001" });
+    const confirm = within(confirming).getByRole("button", { name: /^Confirm(ing)? PR-/ });
+    await waitFor(() => {
+      expect(confirm.getAttribute("aria-disabled")).toBe("false");
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(children()).toEqual(settled);
+    expect(before.length).toBeGreaterThan(0);
+    // M: render .decision-result again; mount the region in main.
+    expect(document.querySelector(".decision-result")).toBeNull();
+    const toast = toastOf("Confirmed PR-0001: applied as commit 1a2b3c4, in this hub's checkout; this click pushes nothing.");
+    expect(toast.closest("main, .view")).toBeNull();
+    expect(document.querySelector("[data-toast-region]")?.parentElement).toBe(document.body);
+    // The stage and the unstage are listed, no toast of theirs.
+    expect(document.querySelectorAll("[data-toast-region] .toast")).toHaveLength(1);
   });
 
   it("decided elsewhere: the routed, selected item leaves the inbox on a live re-read and turns into its closed view, the route kept (IC8)", async () => {
@@ -1800,5 +1953,83 @@ describe("an own answer from the Inbox's Accept (QA9 of question-accept-note)", 
       ["Decision", "Accept"],
       ["Answer", "Use 3 slots"],
     ]);
+  });
+});
+
+// UE6 and UE7 of docs/features/ui-ergonomics.md "Acceptance criteria": the Inbox filter cleans a pasted
+// ID and matches by its search text; Up and Down step an ID's number, nothing else.
+describe("the filter's IDs (UE6, UE7 of ui-ergonomics)", () => {
+  const IDS: Proposal[] = [
+    aProposal({ id: "PR-10001", summary: "Charts of the quay" }),
+    aProposal({ id: "PR-10002", summary: "Signs of the pier" }),
+    aProposal({ id: "PR-100095", summary: "Lamps" }),
+    aProposal({ id: "PR-100096", summary: "Ropes" }),
+    aProposal({ id: "PR-0001", summary: "Bells" }),
+  ];
+
+  function filter(): HTMLInputElement {
+    return screen.getByLabelText<HTMLInputElement>("Filter");
+  }
+
+  function pasted(text: string): boolean {
+    const event = createEvent.paste(filter(), { clipboardData: { getData: () => text } });
+    fireEvent(filter(), event);
+    return event.defaultPrevented;
+  }
+
+  function key(init: { key: string; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; isComposing?: boolean }): boolean {
+    return !fireEvent.keyDown(filter(), init);
+  }
+
+  it("a pasted `PR-10001.` leaves PR-10001 and lists it; `PR-` and `cap.` stay as pasted (M: trimmed only)", async () => {
+    const { list } = await openInbox(IDS);
+    expect(pasted("PR-10001.")).toBe(true);
+    expect(filter().value).toBe("PR-10001");
+    expect(optionIds(list)).toEqual(["PR-10001"]);
+    for (const text of ["PR-", "cap."]) {
+      fireEvent.change(filter(), { target: { value: "" } });
+      expect([text, pasted(text)]).toEqual([text, false]);
+      // The browser's own paste puts the text in as it was.
+      fireEvent.change(filter(), { target: { value: text } });
+      expect(filter().value).toBe(text);
+    }
+  });
+
+  it("a typed `PR-10001.` lists PR-10001 too", async () => {
+    const { list } = await openInbox(IDS);
+    fireEvent.change(filter(), { target: { value: "PR-10001." } });
+    expect(optionIds(list)).toEqual(["PR-10001"]);
+  });
+
+  it("ArrowUp on PR-100095 gives PR-100096, the default prevented; ArrowDown on PR-0001 changes nothing, the default not prevented; the selection never moves (M: the default prevented with no step)", async () => {
+    const { list } = await openInbox(IDS, "#/alpha/inbox/PR-0001");
+    fireEvent.change(filter(), { target: { value: "PR-100095" } });
+    expect(key({ key: "ArrowUp" })).toBe(true);
+    expect(filter().value).toBe("PR-100096");
+    expect(optionIds(list)).toEqual(["PR-100096"]);
+    expect(key({ key: "ArrowDown" })).toBe(true);
+    expect(filter().value).toBe("PR-100095");
+    fireEvent.change(filter(), { target: { value: "PR-0001" } });
+    expect(key({ key: "ArrowDown" })).toBe(false);
+    expect(filter().value).toBe("PR-0001");
+    expect(window.location.hash).toBe("#/alpha/inbox/PR-0001");
+  });
+
+  it("Shift, Alt, Ctrl or Meta with an arrow, a composition and text that is no ID keep the value and the default", async () => {
+    await openInbox(IDS);
+    fireEvent.change(filter(), { target: { value: "PR-10001" } });
+    for (const init of [
+      { key: "ArrowUp", shiftKey: true },
+      { key: "ArrowUp", altKey: true },
+      { key: "ArrowDown", ctrlKey: true },
+      { key: "ArrowDown", metaKey: true },
+      { key: "ArrowUp", isComposing: true },
+    ]) {
+      expect([init, key(init)]).toEqual([init, false]);
+      expect(filter().value).toBe("PR-10001");
+    }
+    fireEvent.change(filter(), { target: { value: "charts" } });
+    expect(key({ key: "ArrowUp" })).toBe(false);
+    expect(filter().value).toBe("charts");
   });
 });

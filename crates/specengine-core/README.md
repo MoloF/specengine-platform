@@ -32,7 +32,7 @@ What the index and the check walk (store README). `Paths {spec, records, feature
  "anchors":[{"name":"stamina","origin":"slug","level":1,"span":[236,245]}],"diagnostics":[]}
 ```
 
-**Spans** `[start, end)`: file byte offsets, BOM included; lines 1-based; CRLF never normalised. Document `span` = the whole file. A **section** is a heading whose `id` attribute is a definable ID (other `{#…}` -> `anchors`); it ends at the next heading of the same or higher level, trailing whitespace trimmed, nested sections included. `heading` = the heading line, no line ending; `body` = from the line after it to the section end; disjoint, so a rename leaves the body hash alone. Section fields: `title`, `level`, `attrs` (`key=value`, bare key -> null), `classes`, `rev` (`rev=N`, once, not 0), `parent` (nearest enclosing ID section, else the document), `kind` (prefix kind); `script` only when the ID as written is not Latin. **Document:** `kind` declared, else the prefix's (another declared -> `kind-mismatch`); `title` from `title:`, else the first H1; `summary` = first paragraph after the first H1 (no H1: before the first heading).
+**Spans** `[start, end)`: file byte offsets, BOM included; lines 1-based; CRLF never normalised. Document `span` = the whole file. A **section** is a heading whose `id` attribute is a definable ID (other `{#…}` -> `anchors`); it ends at the next heading of its level or higher, trailing whitespace trimmed, nested sections included. `heading` = the heading line, no line ending; `body` = from the line after it to the section end; disjoint, so a rename leaves the body hash alone. Section fields: `title`, `level`, `attrs` (`key=value`, bare key -> null), `classes`, `rev` (`rev=N`, once, not 0), `parent` (nearest enclosing ID section, else the document), `kind` (prefix kind); `script` only when the ID as written is not Latin. **Document:** `kind` declared, else the prefix's (another declared -> `kind-mismatch`); `title` from `title:`, else the first H1; `summary` = first paragraph after the first H1 (no H1: before the first heading).
 
 ## Front-matter
 
@@ -44,7 +44,7 @@ Scanned in text and inline code (tables, link text included), never in fenced or
 
 ## Input caps and libraries
 
-Nesting cap 32 (`MAX_DEPTH`, the root at depth 1): the 33rd level is one `frontmatter-yaml`; 32 take ≤ 1.05 MiB of a 2 MiB stack.
+Nesting cap 32 (`MAX_DEPTH`, the root at depth 1): 32 levels parse (≤ 1.05 MiB of a 2 MiB stack) and the 33rd is one `frontmatter-yaml`.
 
 Alias expansion cap 10 000 (`MAX_ALIAS_EXPANSION`) replayed events, over it one `frontmatter-yaml`; both the parser's, before the library's.
 

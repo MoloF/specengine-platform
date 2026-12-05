@@ -7,11 +7,14 @@ import type { ConfirmRead, Proposal, QueueEvent, Stage, Team } from "../api/type
 import { TEAM_ACTS } from "../board/labels";
 import { en } from "../i18n/en";
 import { aProposal, aRoundItem, aRoundSheet } from "../test/builders";
+import { expectFrame } from "../test/frame";
 import { errorAnswer, jsonAnswer, stubFetch, type Answering } from "../test/daemonStub";
 import { doorAnswer, doorBody, HUB_ORIGIN, standAt, TEST_ORIGIN } from "../test/doorStub";
 import { renderApp } from "../test/render";
 import { argsOf, STAGED_AT, stubClient, type StubClient } from "../test/stubClient";
 import { Announcer } from "../ui/announcer";
+import { listed } from "../test/toasts";
+import { ToastRegion } from "../ui/ToastRegion";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 // B10 and B12 of docs/features/hub-confirm.md on a stub client, one click per item as
@@ -101,10 +104,15 @@ async function opened(id = "PR-0007"): Promise<HTMLElement> {
   return screen.findByRole("dialog", { name: `Confirm ${id}` });
 }
 
-/** The visible copy of what was spoken: the live region holds the same words. */
+/**
+ * What a confirm told on screen: its toast's words, in the region outside the app's root
+ * (docs/features/ui-notifications.md "Acceptance criteria", NT1); the live region holds the same words.
+ */
 function resultLine(): string | null | undefined {
-  return document.querySelector(".decision-result")?.textContent;
+  return document.querySelector("[data-toast-region] .toast-words")?.textContent;
 }
+
+
 
 function buttonIn(dialog: HTMLElement, name: string | RegExp): HTMLElement {
   return within(dialog).getByRole("button", { name });
@@ -504,6 +512,11 @@ describe("a confirm", () => {
       expect(resultLine()).toBe(line);
     });
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain(line);
+    // A success toast, its tone by the answer's shape, linking the item read-only.
+    const toast = document.querySelector<HTMLElement>("[data-toast-region] .toast");
+    expect(toast?.classList.contains("toast-success")).toBe(true);
+    expect(toast?.closest("#root, main")).toBeNull();
+    expect(within(toast ?? document.body).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("#/alpha/inbox/PR-0007");
     const option = within(await screen.findByRole("listbox")).getByRole("option", { selected: true });
     expect(option.textContent).toContain("PR-0008");
     await waitFor(() => {
@@ -684,6 +697,19 @@ describe("a refusal", () => {
     const alert = await within(dialog).findByRole("alert");
     expect(alert.querySelector(".refusal-title")?.textContent).toBe(NO_ANSWER);
     expect(dialog.textContent).not.toMatch(/nothing (was|is) confirmed/i);
+  });
+
+  it("NT7: a 409 keeps the dialog, its alert and Read again; one error entry in the daemon's words, no toast", async () => {
+    const client = hubClient(LEAD);
+    client.confirmProposal.mockRejectedValueOnce(new ClientError({ status: 409, message: "changed since the question" }));
+    renderApp(client, "#/alpha/inbox");
+    const dialog = await opened();
+    fireEvent.click(await ready(dialog));
+    expect((await within(dialog).findByRole("alert")).querySelector(".verbatim")?.textContent).toBe("changed since the question");
+    expect(buttonIn(dialog, "Read again")).toBeTruthy();
+    // M: a dialog refusal as a toast.
+    expect(document.querySelectorAll("[data-toast-region] .toast")).toHaveLength(0);
+    expect(listed().map(({ tone, read, daemon, link }) => ({ tone, read, daemon, link }))).toEqual([{ tone: "error", read: true, daemon: ["changed since the question"], link: "#/alpha/inbox/PR-0007" }]);
   });
 
   it("any other status says the daemon refused, not to read again for an answer", async () => {
@@ -961,7 +987,7 @@ describe("a confirm answered with notes (U1 of hub-git)", () => {
     expect(client.confirmProposal).toHaveBeenCalledTimes(1);
   });
 
-  it("Close hands the document on: the result with its commit, the dialog gone, the next item focused", async () => {
+  it("Close hands the document on: the dialog gone, the next item focused, no toast, one read notice entry holding the notes (NT7)", async () => {
     const client = hubClient(LEAD, [staged("PR-0007", { severity: "high" }), staged("PR-0008")]);
     confirmedWith(client, [GAP]);
     renderApp(client, "#/alpha/inbox");
@@ -971,7 +997,11 @@ describe("a confirm answered with notes (U1 of hub-git)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
-    expect(resultLine()).toBe("Confirmed PR-0007: applied as commit 1a2b3c4, in this hub's checkout; this click pushes nothing.");
+    // The dialog said it, to be read; the list copies it (his word of 2026-12-05). M: toast a confirm with notes.
+    expect(resultLine()).toBeUndefined();
+    expect(listed().map(({ tone, read, daemon, commit, words }) => ({ tone, read, daemon, commit, words }))).toEqual([
+      { tone: "notice", read: true, daemon: [GAP], commit: "1a2b3c4", words: [{ key: "inbox.confirmedCommit", values: { id: "PR-0007", state: "applied", commit: "1a2b3c4" } }] },
+    ]);
     const option = within(await screen.findByRole("listbox")).getByRole("option", { selected: true });
     expect(option.textContent).toContain("PR-0008");
     await waitFor(() => {
@@ -1051,7 +1081,7 @@ describe("a confirm answered with notes (U1 of hub-git)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
-    expect(resultLine()).toMatch(/^Confirmed PR-0002: applied as commit 1a2b3c4/);
+    expect(resultLine()).toBeUndefined();
     await waitFor(() => {
       expect(document.activeElement).toBe(document.querySelector(".round"));
     });
@@ -1165,7 +1195,7 @@ describe("the door's step-up refusal (door-step-up)", () => {
     expect(within(dialog).queryByRole("alert")).toBeNull();
   });
 
-  it("DS4: the POST's 401 after the dialog is gone speaks the step-up title, no byte of the body", async () => {
+  it("DS4: the POST's 401 after the dialog is gone is an error toast naming the project: the step-up words and the door's login page, no byte of the body (NT8)", async () => {
     standAt(HUB_ORIGIN);
     const client = hubClient(LEAD);
     let answer: (response: Response) => void = () => undefined;
@@ -1178,7 +1208,10 @@ describe("the door's step-up refusal (door-step-up)", () => {
     );
     const page = (open: boolean) => (
       <ApiProvider client={client}>
-        <Announcer>{open && <ConfirmDialog project="alpha" id="PR-0007" team={LEAD} onClose={() => undefined} onConfirmed={() => undefined} />}</Announcer>
+        <Announcer>
+          {open && <ConfirmDialog project="alpha" id="PR-0007" team={LEAD} onClose={() => undefined} onConfirmed={() => undefined} />}
+          <ToastRegion project={null} />
+        </Announcer>
       </ApiProvider>
     );
     const { rerender } = render(page(true));
@@ -1194,9 +1227,30 @@ describe("the door's step-up refusal (door-step-up)", () => {
     await waitFor(() => {
       expect(spoken?.textContent).toContain(STEP_UP_TITLE);
     });
+    const toast = document.querySelector<HTMLElement>("[data-toast-region] .toast-error");
+    expect(toast?.querySelector(".toast-words")?.textContent).toBe(`${STEP_UP_TITLE} ${STEP_UP_TEXT}`);
+    expect(toast?.querySelector(".toast-project")?.textContent).toBe("alpha");
+    const door = within(toast ?? document.body).getByRole("link", { name: "Open the login page" });
+    // Built from the page's address when the refusal came, as the dialog's link is.
+    expect([door.getAttribute("href"), door.getAttribute("target")]).toEqual([`https://login.example.org/?rd=${encodeURIComponent(window.location.href)}`, "_blank"]);
     for (const bytes of BODY_BYTES) {
       expect(spoken?.textContent).not.toContain(bytes);
+      expect(toast?.textContent).not.toContain(bytes);
     }
+  });
+
+  it("NT14: a confirm answered with a status no label knows and no notes is a success, by its shape", async () => {
+    const client = hubClient(LEAD);
+    client.confirmProposal.mockImplementation((_project, id) => {
+      client.state.proposals = [];
+      return Promise.resolve(aProposal({ id, status: "frozen", applied_commit: null, notes: [] }));
+    });
+    renderApp(client, "#/alpha/inbox");
+    fireEvent.click(await ready(await opened()));
+    await waitFor(() => {
+      expect(resultLine()).toBe("Confirmed PR-0007: frozen; no commit.");
+    });
+    expect(document.querySelector("[data-toast-region] .toast")?.classList.contains("toast-success")).toBe(true);
   });
 
   it.each([
@@ -1261,5 +1315,29 @@ describe("the door's step-up refusal (door-step-up)", () => {
     expect(alert.textContent).not.toContain(STEP_UP_TITLE);
     expect(alert.textContent).not.toContain(STEP_UP_NO_ANSWER);
     expect(alert.querySelector("a")).toBeNull();
+  });
+});
+
+// UE1 of docs/features/ui-ergonomics.md "Acceptance criteria": Confirm is the frame Accept is, the
+// question in the one scrolling body, a refusal between it and the acts, never inside it; the
+// answered state too.
+describe("one frame (UE1 of ui-ergonomics)", () => {
+  it("reading, ready, refused and answered with notes: head, body, acts, the acts and a refusal outside the body", async () => {
+    const client = hubClient(LEAD, [staged("PR-0007"), staged("PR-0008")]);
+    client.confirmProposal.mockRejectedValueOnce(new ClientError({ status: 409, message: "changed since the question" }));
+    renderApp(client, "#/alpha/inbox");
+    const dialog = await opened();
+    expectFrame(dialog);
+    await questionIn(dialog);
+    fireEvent.click(await ready(dialog));
+    const alert = await within(dialog).findByRole("alert");
+    expectFrame(dialog);
+    expect(alert.closest(".dialog-body")).toBeNull();
+    expect(buttonIn(dialog, "Read again").closest(".dialog-actions")).not.toBeNull();
+    fireEvent.click(buttonIn(dialog, "Read again"));
+    confirmedWith(client, [GAP]);
+    fireEvent.click(await ready(dialog));
+    await within(dialog).findByText("Confirmed.");
+    expectFrame(dialog);
   });
 });

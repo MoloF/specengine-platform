@@ -717,6 +717,10 @@ Each slice adds a soak row (ADR-0086).
 | RM-0146 | `microfix-path` | must | - |
 | RM-0147 | `decision-capture` | could | - |
 
+#### Owner's word, 2026-12-05: hub ergonomics
+
+From the hub's web UI at 100+ proposals a day, nine items: (1) approve and confirm faster; (2, 3) dialogs that never jump, one structure; (4) no Board scroll on closing a card; (5) Board search by card number; (6) Questions' item in a modal; (7) a pasted `PR-10001.` cleaned, the arrows stepping the ID; (8) collapsible Board columns; (9) what Questions lists against the Inbox. Items 2-9: RM-0148 `ui-ergonomics`, **shipped 2026-12-05** (`docs/canon/ui-dialogs.md`, `board-lanes.md`; UE2, his look check, open); item 1: RM-0149 `inbox-fast-confirm`, **shipped 2026-12-06** (`docs/canon/hub-fast-confirm.md`: Shift+A or Shift+R stages, then confirms each item in one dialog, then shows the next, nothing sent for it until his act); UI-only. **His decision on item 1**, asked that day: one modal per item, within ADR-0061, no new ADR; Shift+A or Shift+R (or a Shift+click) opens one dialog, the pick, the diff or question, one Confirm; Enter confirms; then the next item. Q1-Q4 settled: Q4 by his order below, Q1-Q3 on their working answers (`docs/features/inbox-fast-confirm.md` "Implementation"). **A tenth item** that day: (10) notices that push the content become notifications top right, readable in detail, with a list of all his own acts and no act notice on the page: RM-0150 `ui-notifications`, **shipped 2026-12-05** (`docs/canon/ui-notifications.md`; NT6, his look, open). **His answers:** the order RM-0148 → RM-0150 → RM-0149; the list in `sessionStorage`, per tab and login; a confirm whose answer carries notes stays in its dialog ("important information must be read, skipping is not allowed"); no "keep until I close" switch ("just a notification and that's it, no such feature needed for now"). The three released as 0.52.3, a version-only PATCH.
+
 ## 3. Product acceptance criteria
 
 | # | Criterion | How it is checked |

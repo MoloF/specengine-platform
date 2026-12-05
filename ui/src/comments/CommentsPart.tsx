@@ -7,9 +7,10 @@ import { ActOff } from "../board/ActOff";
 import { useTranslate } from "../i18n";
 // The comments' English, merged as this chunk lands (src/i18n/enComments.ts).
 import "../i18n/enComments";
-import { useAnnounce } from "../ui/announcer";
+import { sectionHash } from "../app/routes";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { listRefusal, notify, refusalOf } from "../ui/notify";
 import { ErrorPanel, Skeleton } from "../ui/states";
 import { useFocusLater } from "../ui/useFocusLater";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
@@ -17,7 +18,7 @@ import { useCommentActing } from "./acting";
 import { CommentHead, CommentItems, CommentText } from "./CommentView";
 import { Composer, type Sent } from "./Composer";
 import { DeleteDialog } from "./DeleteDialog";
-import { actorOf, canEdit, deleteStands, takesReply, type Acting, type Turn } from "./labels";
+import { actorOf, canEdit, deleteStands, placeHash, takesReply, type Acting, type Turn } from "./labels";
 import type { CommentsProps } from "./lazy";
 import { TurnDialog, TurnMenu } from "./TurnInto";
 import { forgetWanted, wantedIn } from "./wanted";
@@ -52,9 +53,11 @@ export function threadOf(query: Pick<CommentsQuery, "data">): CommentDocument[] 
   return [...(query.data?.pages ?? [])].reverse().flatMap((page) => page.comments);
 }
 
-/** A write's refusal as the composer shows it: refused, in the daemon's words (a stale edit is the edit's own to tell). */
-function sentOf(error: unknown): Sent {
-  return { refusal: apiErrorOf(error).message, stale: false };
+/** A write's refusal as the composer shows it: refused, in the daemon's words (a stale edit is the edit's own to tell); listed, the composer saying it. */
+function sentOf(project: string, on: string, error: unknown): Sent {
+  const refusal = apiErrorOf(error);
+  listRefusal(project, refusal, [{ key: "notifications.refusedOn", values: { id: on } }]);
+  return { refusal: refusal.message, stale: false };
 }
 
 /** What every entry of a thread shares. */
@@ -75,7 +78,6 @@ export function CommentsPart({ project, on, targets, level, mandate = null }: Co
   const read = useComments(project, on);
   const failure = useRetainedFailure(read.error, read.isFetching);
   const write = useCommentWrite(project);
-  const announce = useAnnounce();
   const acting = useCommentActing();
   const allows = useAllowed(project);
   const thread: Thread = { project, on, acting, deletesAny: allows("delete_comment"), targets, mandate, level };
@@ -106,10 +108,11 @@ export function CommentsPart({ project, on, targets, level, mandate = null }: Co
   async function add(body: string): Promise<Sent> {
     try {
       const made = await write.mutateAsync({ write: "add", body: { on, body, reply_to: null, as: actorName(acting) } });
-      announce(t("comments.said.added", { id: made.id }));
+      // In the thread now: listed only (docs/features/ui-notifications.md "Description and interactions", 6, row 15).
+      notify({ project, words: [{ key: "comments.said.added", values: { id: made.id } }], tone: "success", toast: false, link: placeHash(project, made.on) });
       return null;
     } catch (error) {
-      return sentOf(error);
+      return sentOf(project, on, error);
     }
   }
 
@@ -216,9 +219,9 @@ function Entry({ thread, comment, replies, orphan }: { thread: Thread; comment: 
   const replyButton = useRef<HTMLButtonElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const write = useCommentWrite(project);
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const held = useHeldComment(project, on);
+  const link = placeHash(project, comment.on);
   const [open, setOpen] = useState<Open>(null);
   // The version an edit goes on: the one it opened with, moved to the version stored only once a
   // stale refusal has shown it (`stored`), so a save never overwrites a version its person has not seen.
@@ -238,11 +241,11 @@ function Entry({ thread, comment, replies, orphan }: { thread: Thread; comment: 
   async function reply(body: string): Promise<Sent> {
     try {
       const made = await write.mutateAsync({ write: "add", body: { on: comment.on.id, body, reply_to: comment.id, as } });
-      announce(t("comments.said.replied", { id: made.id }));
+      notify({ project, words: [{ key: "comments.said.replied", values: { id: made.id } }], tone: "success", toast: false, link });
       close(() => replyButton.current);
       return null;
     } catch (error) {
-      return sentOf(error);
+      return sentOf(project, comment.id, error);
     }
   }
 
@@ -266,18 +269,22 @@ function Entry({ thread, comment, replies, orphan }: { thread: Thread; comment: 
   async function edit(body: string): Promise<Sent> {
     try {
       const saved = await write.mutateAsync({ write: "edit", id: comment.id, body: { body, version: base, as } });
-      announce(t("comments.said.edited", { id: saved.id, version: saved.version }));
+      notify({ project, words: [{ key: "comments.said.edited", values: { id: saved.id, version: saved.version } }], tone: "success", toast: false, link });
       endEdit();
       return null;
     } catch (error) {
-      const { status, message } = apiErrorOf(error);
+      const refusal = apiErrorOf(error);
+      const { status, message } = refusal;
       const now = held(comment.id);
+      const words = [{ key: "notifications.refusedOn", values: { id: comment.id } }] as const;
       if (status === REFUSED && now !== undefined && now.deleted !== null) {
-        announce(message, "assertive");
+        // The edit closes with its comment gone: the refusal is a toast, in the daemon's words.
+        notify({ project, ...refusalOf(refusal, words), tone: "error", toast: true, link });
         setStored(false);
         close(() => article.current);
         return { refusal: message, stale: false };
       }
+      listRefusal(project, refusal, words, link);
       if (status === REFUSED && now !== undefined && now.version !== base) {
         setBase(now.version);
         setStored(true);
@@ -411,8 +418,9 @@ function Entry({ thread, comment, replies, orphan }: { thread: Thread; comment: 
             const { trigger } = open;
             close(() => (trigger.isConnected ? trigger : article.current));
           }}
-          onRaised={(said) => {
-            announce(said);
+          onRaised={(said, stored) => {
+            // The item is in the Inbox, not here: a toast linking it (row 12).
+            notify({ project, words: [said], tone: "success", toast: true, link: stored === null ? null : sectionHash(project, "inbox", stored) });
             const { trigger } = open;
             close(() => (trigger.isConnected ? trigger : article.current));
           }}
@@ -427,7 +435,7 @@ function Entry({ thread, comment, replies, orphan }: { thread: Thread; comment: 
             close(() => (trigger.isConnected ? trigger : article.current));
           }}
           onDeleted={() => {
-            announce(t("comments.said.deleted", { id: comment.id }));
+            notify({ project, words: [{ key: "comments.said.deleted", values: { id: comment.id } }], tone: "success", toast: false, link });
             // The acts go with the text: the tombstone's article takes the focus.
             close(() => article.current);
           }}

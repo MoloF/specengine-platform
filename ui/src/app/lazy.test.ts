@@ -287,7 +287,8 @@ describe("the comments' lazy chunks (CM18 of comments)", () => {
   it("brings the comments' English with their chunks alone: src/i18n/enComments is imported by the three chunk entries, nothing of first load (M: an import of it in the Shell)", () => {
     const every = import.meta.glob<string>(["/src/**/*.{ts,tsx}", "!/src/**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true });
     const importers = Object.keys(every).filter((path) => importLines(every[path] ?? "").some((line) => !line.startsWith("import type ") && (/i18n\/enComments";$/.test(line) || line.endsWith('from "./enComments";'))));
-    expect(importers.sort()).toEqual(["/src/comments/CommentsPart.tsx", "/src/comments/MentionsBadge.tsx", "/src/comments/MentionsView.tsx"]);
+    // The list of this tab's acts, a lazy chunk too (docs/features/ui-notifications.md "Rules and edge cases"): a comment's row reads in words.
+    expect(importers.sort()).toEqual(["/src/app/NotificationsPanel.tsx", "/src/comments/CommentsPart.tsx", "/src/comments/MentionsBadge.tsx", "/src/comments/MentionsView.tsx"]);
   });
 });
 
@@ -324,9 +325,32 @@ describe("the references' lazy chunk (RF21 of work-references)", () => {
 
   it("brings the references' English, reads and requests with the chunk alone (M: an import of any in first load)", () => {
     const importers = (pattern: RegExp) => Object.keys(everySource).filter((path) => importLines(everySource[path] ?? "").some((line) => !line.startsWith("import type ") && pattern.test(line))).sort();
-    expect(importers(/(i18n\/enReferences|\.\/enReferences)";$/)).toEqual(["/src/references/ReferencesPart.tsx"]);
+    expect(importers(/(i18n\/enReferences|\.\/enReferences)";$/)).toEqual(["/src/app/NotificationsPanel.tsx", "/src/references/ReferencesPart.tsx"]);
     expect(importers(/referenceQueries";$/).every((path) => path.startsWith("/src/references/"))).toBe(true);
     expect(importers(/referencesHttp";$/)).toEqual([]);
     expect(everySource["/src/api/http.ts"] ?? "").toContain('return import("./referencesHttp");');
+  });
+});
+
+// docs/features/ui-ergonomics.md "Rules and edge cases": Questions' item modal is a lazy chunk, no
+// first-load module importing it; QuestionsView reaches it by a dynamic import alone. M: a static import.
+describe("the Questions item modal's lazy chunk (UE5 of ui-ergonomics)", () => {
+  it("reaches round/ProposalModal by lazy(() => import(...)) in QuestionsView alone", () => {
+    const questions = everySource["/src/round/QuestionsView.tsx"] ?? "";
+    expect(questions).toContain('const ProposalModal = lazy(() => import("./ProposalModal").then((module) => ({ default: module.ProposalModal })));');
+    const statics = Object.entries(everySource).flatMap(([path, text]) => importLines(text).filter((line) => !line.startsWith("import type ") && /ProposalModal";$/.test(line)).map((line) => `${path}: ${line}`));
+    expect(statics).toEqual([]);
+  });
+});
+
+// docs/features/ui-notifications.md "Acceptance criteria", NT15: the list of this tab's acts is a chunk
+// of its own, reached by the header's button through a dynamic import alone; no first-load module
+// imports it. M: import the panel eagerly.
+describe("the notifications list's lazy chunk (NT15 of ui-notifications)", () => {
+  it("reaches app/NotificationsPanel by lazy(() => import(...)) in NotificationsButton alone", () => {
+    const button = everySource["/src/app/NotificationsButton.tsx"] ?? "";
+    expect(button).toContain('const NotificationsPanel = lazy(() => import("./NotificationsPanel").then((module) => ({ default: module.NotificationsPanel })));');
+    const statics = Object.entries(everySource).flatMap(([path, text]) => importLines(text).filter((line) => !line.startsWith("import type ") && /NotificationsPanel";$/.test(line)).map((line) => `${path}: ${line}`));
+    expect(statics).toEqual([]);
   });
 });

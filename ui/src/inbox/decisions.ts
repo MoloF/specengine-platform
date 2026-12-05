@@ -1,6 +1,7 @@
 import type { Proposal } from "../api/types";
 import type { Translate } from "../i18n";
-import { formatUtc } from "../ui/time";
+import { sayIn, type Said } from "../ui/said";
+import { utcStamp } from "../ui/time";
 
 /**
  * The owner's four decisions on a proposal, as the Inbox offers them (06 §3.3): each a button, a key
@@ -28,18 +29,23 @@ export function isStaged(kind: DecisionKind): boolean {
   return kind === "accept" || kind === "reject";
 }
 
-/** What a decision is called: its button, its key in the shortcut list. */
-export function verbOf(kind: DecisionKind, t: Translate): string {
+/** What a decision is called, as a key: its button, its key in the shortcut list. */
+function verbKey(kind: DecisionKind): Said {
   switch (kind) {
     case "accept":
-      return t("inbox.decision.accept.verb");
+      return { key: "inbox.decision.accept.verb" };
     case "reject":
-      return t("inbox.decision.reject.verb");
+      return { key: "inbox.decision.reject.verb" };
     case "needs_clarification":
-      return t("inbox.decision.needsClarification.verb");
+      return { key: "inbox.decision.needsClarification.verb" };
     case "defer":
-      return t("inbox.decision.defer.verb");
+      return { key: "inbox.decision.defer.verb" };
   }
+}
+
+/** What a decision is called: its button, its key in the shortcut list. */
+export function verbOf(kind: DecisionKind, t: Translate): string {
+  return sayIn(verbKey(kind), t);
 }
 
 /** The four decisions (06 §3.3): what each is called, what it does, what it asks for, in the language `t` reads. */
@@ -81,8 +87,13 @@ export function wordingOf(kind: DecisionKind, id: string, t: Translate): Wording
  * pushes nothing, on every hub; a `--push` hub's sync sends the commit later (`docs/features/hub-git.md`).
  */
 export function confirmedLine(id: string, review: Proposal, t: Translate): string {
-  const state = review.status ?? t("inbox.noStateSent");
-  return review.applied_commit === null ? t("inbox.confirmed", { id, state }) : t("inbox.confirmedCommit", { id, state, commit: review.applied_commit });
+  return sayIn(confirmedSaid(id, review), t);
+}
+
+/** confirmedLine as keys: a notification's words (docs/features/ui-notifications.md "Data"). */
+export function confirmedSaid(id: string, review: Pick<Proposal, "status" | "applied_commit">): Said {
+  const state: string | Said = review.status ?? { key: "inbox.noStateSent" };
+  return review.applied_commit === null ? { key: "inbox.confirmed", values: { id, state } } : { key: "inbox.confirmedCommit", values: { id, state, commit: review.applied_commit } };
 }
 
 /** The decisions in the order and with the keys of 06 §3.3; keys are lower case, as typed. */
@@ -120,8 +131,13 @@ export function confirmCommand(decision: string, id: string): string | null {
  * (`docs/canon/decision-staging.md` "UI"; docs/features/card-questions.md "Acceptance criteria", U4).
  */
 export function stagedAnnouncement(id: string, decision: "approve" | "reject", review: Pick<Proposal, "staged_at">, t: Translate): string {
-  const verb = verbOf(decision === "approve" ? "accept" : "reject", t);
+  return sayIn(stagedSaid(id, decision, review), t);
+}
+
+/** stagedAnnouncement as keys: a notification's words. */
+export function stagedSaid(id: string, decision: "approve" | "reject", review: Pick<Proposal, "staged_at">): Said {
+  const verb = verbKey(decision === "approve" ? "accept" : "reject");
   const command = confirmCommand(decision, id);
-  const confirm = command === null ? t("inbox.confirmOnTerminal") : t("inbox.confirmCommand", { command });
-  return review.staged_at === null ? t("inbox.stagedSaid", { verb, id, confirm }) : t("inbox.stagedSaidAt", { verb, id, at: formatUtc(review.staged_at, t), confirm });
+  const confirm: Said = command === null ? { key: "inbox.confirmOnTerminal" } : { key: "inbox.confirmCommand", values: { command } };
+  return review.staged_at === null ? { key: "inbox.stagedSaid", values: { verb, id, confirm } } : { key: "inbox.stagedSaidAt", values: { verb, id, at: utcStamp(review.staged_at), confirm } };
 }

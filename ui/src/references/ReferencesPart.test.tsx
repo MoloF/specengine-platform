@@ -8,6 +8,8 @@ import { aB3, aBlobStored, aCard, aCardList, aCardRow, aLinkReference, aNode, aP
 import { fileOf, pngBytes } from "../test/images";
 import { renderApp } from "../test/render";
 import { argsOf, stubClient, type StubClient } from "../test/stubClient";
+import { expectFrame } from "../test/frame";
+import { listed, toastsShown } from "../test/toasts";
 
 // docs/features/work-references.md "UI" and RF21, over the stub board: the References part in a task's
 // modal above its Comments, in the document view and in the proposal pane. Tiles newest first: a raster
@@ -142,6 +144,8 @@ describe("the tiles (RF21)", () => {
     expect(tile(shown, "RF-0017").querySelector("img")).toBeNull();
     fireEvent.click(within(image).getByRole("button", { name: "Open Harbour at dusk" }));
     const opened = await screen.findByRole("dialog", { name: "Harbour at dusk" });
+    // One frame (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+    expectFrame(opened);
     expect(opened.querySelector("img")?.getAttribute("src")).toBe(`/api/projects/alpha/blobs/${aB3("a")}`);
     expect(within(opened).getByRole("link", { name: "Download" }).getAttribute("href")).toBe(`/api/projects/alpha/blobs/${aB3("a")}`);
   });
@@ -285,6 +289,7 @@ describe("Delete, through a dialog (RF21: ActOff without delete_reference)", () 
     fireEvent.click(deleteOf(tile(shown, "RF-0010")));
     const dialog = await screen.findByRole("dialog", { name: "Delete RF-0010?" });
     expect(dialog.textContent).toContain("The title, what matters and the address of lev's link are erased");
+    expectFrame(dialog);
     expect(dialog.textContent).not.toContain("Its file goes");
   });
 
@@ -606,6 +611,10 @@ describe("Add a link…", () => {
     });
     expect(argsOf(stub.addReference)).toEqual([["alpha", { on: "C-0007", url: "https://example.org/board", title: "Moodboard", matters: null, as: "lev" }]]);
     expect(within(shown).getByRole("link", { name: "https://example.org/board" })).toBeTruthy();
+    // On its tile now: one read entry, no toast, its line spoken (docs/features/ui-notifications.md "Acceptance criteria", NT9).
+    expect(toastsShown()).toHaveLength(0);
+    expect(listed().map(({ tone, read, words, link }) => ({ tone, read, key: words[0]?.key, link }))).toEqual([{ tone: "success", read: true, key: "references.said.attached", link: "#/alpha/board/C-0007" }]);
+    expect(document.querySelector('[data-live-region] [aria-live="polite"]')?.textContent).toMatch(/^Attached RF-/);
   });
 });
 

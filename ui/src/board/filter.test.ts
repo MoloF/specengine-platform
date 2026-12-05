@@ -18,19 +18,19 @@ describe("the filters", () => {
 
   it("AND, each compared folded: NFC, lower case", () => {
     expect(matchesFilters(row, NO_FILTERS)).toBe(true);
-    expect(matchesFilters(row, { discipline: "copy", assignee: "mira holt" })).toBe(true);
-    expect(matchesFilters(row, { discipline: "copy", assignee: "ivo brandt" })).toBe(false);
-    expect(matchesFilters(row, { discipline: "plates", assignee: "mira holt" })).toBe(false);
+    expect(matchesFilters(row, { discipline: "copy", assignee: "mira holt", find: "" })).toBe(true);
+    expect(matchesFilters(row, { discipline: "copy", assignee: "ivo brandt", find: "" })).toBe(false);
+    expect(matchesFilters(row, { discipline: "plates", assignee: "mira holt", find: "" })).toBe(false);
     // The composed and the decomposed spelling are one name, Cyrillic too.
     const composed = aCardRow({ id: "C-0002", assignee: "\u0419\u043e\u0448\u043a\u0430" });
-    expect(matchesFilters(composed, { discipline: "", assignee: "\u0438\u0306\u043e\u0448\u043a\u0430".normalize("NFC") })).toBe(true);
+    expect(matchesFilters(composed, { discipline: "", assignee: "\u0438\u0306\u043e\u0448\u043a\u0430".normalize("NFC"), find: "" })).toBe(true);
   });
 
   it("Unassigned takes the rows with no assignee, and no name can equal its key", () => {
-    expect(matchesFilters(aCardRow({ id: "C-0003" }), { discipline: "", assignee: NOBODY })).toBe(true);
-    expect(matchesFilters(row, { discipline: "", assignee: NOBODY })).toBe(false);
+    expect(matchesFilters(aCardRow({ id: "C-0003" }), { discipline: "", assignee: NOBODY, find: "" })).toBe(true);
+    expect(matchesFilters(row, { discipline: "", assignee: NOBODY, find: "" })).toBe(false);
     const named = aCardRow({ id: "C-0004", assignee: "(Unassigned)" });
-    expect(matchesFilters(named, { discipline: "", assignee: NOBODY })).toBe(false);
+    expect(matchesFilters(named, { discipline: "", assignee: NOBODY, find: "" })).toBe(false);
   });
 
   it("lists each value once by its folded form, the first spelling read, in read order; Unassigned last", () => {
@@ -187,5 +187,36 @@ describe("where a card goes", () => {
 
   it("places a card among those standing: cancelled ones have left", () => {
     expect(openRows([aCardRow({ id: "C-1" }), aCardRow({ id: "C-2", cancelled: true })]).map((row) => row.id)).toEqual(["C-1"]);
+  });
+});
+
+// UE4 of docs/features/ui-ergonomics.md "Acceptance criteria": Find, a text filter over a card's ID
+// and title, folded, its search text a pasted ID cleaned, ANDed with Discipline and Assignee.
+describe("Find (UE4 of ui-ergonomics)", () => {
+  const rows = [
+    aCardRow({ id: "C-0003", title: "Harbour Charts for the Quay", discipline: "copy", assignee: "Mira Holt" }),
+    aCardRow({ id: "C-0013", title: "Plates of the dock", discipline: "plates" }),
+    aCardRow({ id: "C-0030", title: "\u041a\u0430\u0440\u0442\u0430 \u0433\u0430\u0432\u0430\u043d\u0438", discipline: "copy" }),
+  ];
+  const found = (find: string, filters: Partial<typeof NO_FILTERS> = {}) => rows.filter((row) => matchesFilters(row, { ...NO_FILTERS, ...filters, find })).map((row) => row.id);
+
+  it("matches an ID, its other case, its number, a title fragment in other case and a pasted ID with what clings to it (M: compared unfolded)", () => {
+    expect(found("C-0003")).toEqual(["C-0003"]);
+    expect(found("c-0003")).toEqual(["C-0003"]);
+    expect(found("0003")).toEqual(["C-0003"]);
+    expect(found("harbour CHARTS")).toEqual(["C-0003"]);
+    expect(found(" C-0003. ")).toEqual(["C-0003"]);
+    expect(found("`C-0003`,")).toEqual(["C-0003"]);
+    // Any script, folded.
+    expect(found("\u041a\u0410\u0420\u0422\u0410")).toEqual(["C-0030"]);
+    expect(found("")).toEqual(["C-0003", "C-0013", "C-0030"]);
+    expect(found("   ")).toEqual(["C-0003", "C-0013", "C-0030"]);
+    expect(found("C-9")).toEqual([]);
+  });
+
+  it("holds with Discipline and Assignee: each must match", () => {
+    expect(found("C-00", { discipline: "copy" })).toEqual(["C-0003", "C-0030"]);
+    expect(found("C-00", { discipline: "copy", assignee: "mira holt" })).toEqual(["C-0003"]);
+    expect(found("C-0013", { discipline: "copy" })).toEqual([]);
   });
 });

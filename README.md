@@ -41,7 +41,7 @@ Rust comes first (including Bevy ECS and RON data); other languages via tree-sit
 Each version tag `vX.Y.Z` publishes `spec` for CI and machines without Rust (`docs/canon/cli-release.md`): a static Linux x86-64 archive and a macOS Apple-silicon one, each holding `spec` and `LICENSE`, beside `SHA256SUMS`. Linux:
 
 ```sh
-V=0.52.2 T=x86_64-unknown-linux-musl; U=https://github.com/MoloF/specengine-platform/releases/download/v$V; curl -fsSL -O "$U/spec-v$V-$T.tar.gz" -O "$U/SHA256SUMS" && grep " spec-v$V-$T.tar.gz\$" SHA256SUMS | sha256sum -c - && tar -xzf "spec-v$V-$T.tar.gz" spec && ./spec --version
+V=0.52.3 T=x86_64-unknown-linux-musl; U=https://github.com/MoloF/specengine-platform/releases/download/v$V; curl -fsSL -O "$U/spec-v$V-$T.tar.gz" -O "$U/SHA256SUMS" && grep " spec-v$V-$T.tar.gz\$" SHA256SUMS | sha256sum -c - && tar -xzf "spec-v$V-$T.tar.gz" spec && ./spec --version
 ```
 
 macOS on Apple silicon: the same with `T=aarch64-apple-darwin` and `shasum -a 256 -c -` in place of `sha256sum -c -`. Then put `spec` on `PATH`. The MCP server and the daemon install from a clone, below.

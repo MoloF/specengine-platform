@@ -1,26 +1,25 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { apiErrorOf } from "../api/client";
 import { useProjects, useRoundPosting, useStageDecision, useStageRoundAnswers, type RoundQuery } from "../api/queries";
-import type { Proposal, RoundAnswersOutcome, RoundItem, RoundSheet, Team } from "../api/types";
+import type { RoundAnswersOutcome, RoundItem, RoundSheet, Team } from "../api/types";
 import { sectionHash } from "../app/routes";
 import { actingName, useActing, useAllowed, useConfirmer } from "../board/acting";
 import { ActOff } from "../board/ActOff";
 import { useTranslate, type Translate } from "../i18n";
 import { fill, slot } from "../i18n/fill";
-import { confirmedLine } from "../inbox/decisions";
-import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import { EmptyState } from "../ui/EmptyState";
 import { focusIsLost } from "../ui/focus";
 import { Icon } from "../ui/Icon";
+import { listRefusal, notify, refusalOf, type Said } from "../ui/notify";
 import { ErrorPanel, Skeleton } from "../ui/states";
 import { shownSlot } from "../ui/text";
 import { useFocusLater } from "../ui/useFocusLater";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
 import { useRetryFocus } from "../ui/useRetryFocus";
 import { answerOf, stateOf, withDraft, type Draft } from "./drafts";
-import { useRoundEntry, type RoundEntry, type RoundMemory, type RoundResult } from "./memory";
+import { useRoundEntry, type RoundEntry, type RoundMemory } from "./memory";
 import { RoundItemCard } from "./RoundItemCard";
 import { ROUND_COMMAND, ROUND_LIMIT_MAX } from "./text";
 
@@ -35,18 +34,23 @@ function listed(ids: readonly string[], t: Translate): string {
   return ids.length <= 1 ? ids.join("") : t("round.listed", { rest: ids.slice(0, -1).join(", "), last: ids.at(-1) ?? "" });
 }
 
-/** What a POST's 200 staged and did not, by item, its notes and counts: kept, and worded as shown. */
-function resultOf(document: RoundAnswersOutcome): RoundResult {
-  const stagedIds = document.answers.filter((answer) => answer.outcome === STAGED).map((answer) => answer.id);
-  const otherIds = document.answers.filter((answer) => answer.outcome !== STAGED).map((answer) => answer.id);
-  return { stagedIds, otherIds, notes: document.notes, staged: stagedIds.length, sent: document.answers.length };
+/** `a, b and c` as keys, for a notification's words. */
+function listedSaid(ids: readonly string[]): string | Said {
+  return ids.length <= 1 ? ids.join("") : { key: "round.listed", values: { rest: ids.slice(0, -1).join(", "), last: ids.at(-1) ?? "" } };
 }
 
-/** What a POST's 200 says, spoken politely and shown: what was staged, what was not, the next step. */
-function summaryOf(result: RoundResult, t: Translate): string {
-  const notStaged = result.otherIds.length === 0 ? "" : t("round.notStaged", { count: result.otherIds.length, ids: listed(result.otherIds, t) });
-  const next = result.stagedIds.length === 0 ? t("round.nextNone") : t("round.nextConfirm", { command: ROUND_COMMAND });
-  return t("round.summary", { staged: t("round.stagedCount", { count: result.stagedIds.length }), notStaged, next });
+/** What a POST's 200 staged and did not, by item. */
+function resultOf(document: RoundAnswersOutcome): { stagedIds: string[]; otherIds: string[] } {
+  const stagedIds = document.answers.filter((answer) => answer.outcome === STAGED).map((answer) => answer.id);
+  const otherIds = document.answers.filter((answer) => answer.outcome !== STAGED).map((answer) => answer.id);
+  return { stagedIds, otherIds };
+}
+
+/** What a POST's 200 says, as keys: what was staged, what was not, the next step. */
+function summaryOf({ stagedIds, otherIds }: { stagedIds: readonly string[]; otherIds: readonly string[] }): Said {
+  const notStaged: string | Said = otherIds.length === 0 ? "" : { key: "round.notStaged", values: { count: otherIds.length, ids: listedSaid(otherIds) } };
+  const next: Said = stagedIds.length === 0 ? { key: "round.nextNone" } : { key: "round.nextConfirm", values: { command: ROUND_COMMAND } };
+  return { key: "round.summary", values: { staged: { key: "round.stagedCount", values: { count: stagedIds.length } }, notStaged, next } };
 }
 
 /**
@@ -94,7 +98,9 @@ function without<T>(map: ReadonlyMap<string, T>, id: string): ReadonlyMap<string
  * its answers stand off, Stage and Unstage stay focusable and do nothing. Where it lists `confirm`
  * each staged item has its own Confirm: Stage still only stages, and nothing here confirms a set
  * (`docs/features/hub-confirm.md`). The dialog sits above the sheet's branches: a re-read that empties
- * the sheet cannot take a refusal away with it.
+ * the sheet cannot take a refusal away with it. What a Stage, an Unstage or a Confirm came to is a
+ * notification, never a line in the sheet; a refused Stage stays in the sheet, its form
+ * (docs/features/ui-notifications.md "Description and interactions", 6, 7).
  */
 export function RoundScreen({ project, round, memory }: { project: string; round: RoundQuery; memory: RoundMemory }) {
   const t = useTranslate();
@@ -106,11 +112,10 @@ export function RoundScreen({ project, round, memory }: { project: string; round
   const [acting] = useActing();
   const confirmer = useConfirmer(project);
   const projects = useProjects();
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const failure = useRetainedFailure(round.error, round.isFetching);
   const top = useRef<HTMLDivElement>(null);
-  /** What the last Stage said at length, above the bar: the bar's outcome line brings it into view. */
+  /** A refused Stage at length, above the bar: the bar's outcome line brings it into view. */
   const atLength = useRef<HTMLElement>(null);
   const retried = useRetryFocus(round.data, () => top.current);
   /** This screen sent a write not yet answered: a second click before the next render sends nothing. */
@@ -121,13 +126,10 @@ export function RoundScreen({ project, round, memory }: { project: string; round
   const seen = useRef<RoundSheet | null>(null);
   /** What opened the Confirm dialog: focus goes back there on Cancel. */
   const returnFocus = useRef<HTMLElement | null>(null);
-  const [unstageRefusal, setUnstageRefusal] = useState<{ id: string; message: string } | null>(null);
   /** The open Confirm dialog: its item and the `[team]` row it opened under. */
   const [confirming, setConfirming] = useState<{ id: string; team: Team } | null>(null);
-  /** The last Confirm's outcome, a visible copy of what was spoken, worded as shown. */
-  const [confirmedSaid, setConfirmedSaid] = useState<{ id: string; answered: Proposal } | null>(null);
   const entry = useRoundEntry(memory, project);
-  const { drafts, refused, result, failure: postFailure, dropped, limit } = entry;
+  const { drafts, refused, failure: postFailure, limit } = entry;
 
   const update = useCallback(
     (change: (current: RoundEntry) => RoundEntry) => {
@@ -140,26 +142,33 @@ export function RoundScreen({ project, round, memory }: { project: string; round
   useEffect(() => memory.attach(project), [memory, project]);
 
   const sheet = round.data;
-  // A new sheet drops the drafts of items it no longer lists, and says so for those holding an answer.
+  // A new sheet drops the drafts of items it no longer lists, and says so for those holding an answer:
+  // a warning toast, a new drop replacing the one shown (docs/features/ui-notifications.md "Description and interactions", 6, row 8).
   useEffect(() => {
     if (sheet === undefined || round.isPlaceholderData || sheet === seen.current) {
       return;
     }
     seen.current = sheet;
     const onSheet = new Set(sheet.items.map((item) => item.id));
-    update((current) => {
-      const gone = [...current.drafts.keys()].filter((id) => !onSheet.has(id));
-      if (gone.length === 0) {
-        return current;
-      }
-      const answered = gone.filter((id) => current.drafts.get(id)?.pick !== "open");
-      return {
-        ...current,
-        drafts: gone.reduce((next, id) => withDraft(next, id, undefined), current.drafts),
-        dropped: answered.length > 0 ? answered : current.dropped,
-      };
-    });
-  }, [sheet, round.isPlaceholderData, update]);
+    const held = memory.read(project).drafts;
+    const gone = [...held.keys()].filter((id) => !onSheet.has(id));
+    if (gone.length === 0) {
+      return;
+    }
+    const answered = gone.filter((id) => held.get(id)?.pick !== "open");
+    update((current) => ({ ...current, drafts: gone.reduce((next, id) => withDraft(next, id, undefined), current.drafts) }));
+    if (answered.length > 0) {
+      const ids = listedSaid(answered);
+      notify({
+        project,
+        words: [answered.length === 1 ? { key: "round.droppedOne", values: { ids } } : { key: "round.droppedMany", values: { ids } }, { key: "round.droppedWhy" }],
+        tone: "warning",
+        toast: true,
+        slot: "dropped-drafts",
+        link: sectionHash(project, "questions"),
+      });
+    }
+  }, [sheet, round.isPlaceholderData, update, memory, project]);
 
   // After an Unstage the button that had focus goes with the stage: focus its item's heading.
   useEffect(() => {
@@ -202,9 +211,10 @@ export function RoundScreen({ project, round, memory }: { project: string; round
    * from a screen the owner left. A 200 clears the drafts it staged (unless edited meanwhile) and
    * keeps the refused ones with the daemon's reason; a failure keeps every draft, its message
    * verbatim; no answer at all reads the sheet again (useStageRoundAnswers). The outcome goes to
-   * the store whether or not this screen is still on view. A failure speaks only when no Questions
-   * screen of the project is on view (one that is shows it as an alert); said after the owner left,
-   * the words name the project.
+   * the store whether or not this screen is still on view. Its outcome is a toast, a notice with the
+   * daemon's notes or an item not staged (each item's reason stays on it). A failure is a toast only
+   * when no Questions screen of the project is on view (one that is shows it, its form); a toast of a
+   * project not in view names it.
    */
   async function submit() {
     if (sending.current || busy || !canStage || ready.length === 0) {
@@ -212,7 +222,8 @@ export function RoundScreen({ project, round, memory }: { project: string; round
     }
     sending.current = true;
     const sent = new Map(ready.map(({ item }) => [item.id, drafts.get(item.id)]));
-    update((current) => ({ ...current, failure: null, result: null }));
+    const questions = sectionHash(project, "questions");
+    update((current) => ({ ...current, failure: null }));
     let document: RoundAnswersOutcome;
     try {
       document = await stage.mutateAsync(ready.map(({ answer }) => answer));
@@ -220,21 +231,32 @@ export function RoundScreen({ project, round, memory }: { project: string; round
       sending.current = false;
       const refusal = apiErrorOf(error);
       update((current) => ({ ...current, failure: refusal }));
-      if (!memory.onView(project)) {
-        const what = refusal.status === 0 ? t("round.noAnswerSaid") : t("round.refusedSaid");
-        announce(t("round.failedOf", { project, what, message: refusal.message }), "assertive");
+      const words: Said[] = [{ key: refusal.status === 0 ? "round.noAnswer" : "round.refused" }];
+      if (memory.onView(project)) {
+        listRefusal(project, refusal, words, questions);
+      } else {
+        // No sheet shows it: a toast, its project named by the region where it is not the one in view.
+        notify({ project, ...refusalOf(refusal, words), tone: "error", toast: true, link: questions });
       }
       return;
     }
     sending.current = false;
     const outcome = resultOf(document);
-    const said = summaryOf(outcome, t);
-    announce(memory.onView(project) ? said : t("round.saidOf", { project, said }));
+    const summary = summaryOf(outcome);
+    notify({
+      project,
+      words: [summary],
+      // Notes, or an answer not staged: a notice, which waits to be read.
+      tone: document.notes.length > 0 || outcome.otherIds.length > 0 ? "notice" : "success",
+      toast: true,
+      daemon: document.notes,
+      command: outcome.stagedIds.length > 0 ? ROUND_COMMAND : null,
+      link: questions,
+    });
     update((current) => ({
       ...current,
       drafts: outcome.stagedIds.reduce((next, id) => (current.drafts.get(id) === sent.get(id) ? withDraft(next, id, undefined) : next), current.drafts),
       refused: new Map(document.answers.filter((answer) => answer.outcome !== STAGED).map((answer) => [answer.id, answer])),
-      result: outcome,
     }));
   }
 
@@ -248,21 +270,20 @@ export function RoundScreen({ project, round, memory }: { project: string; round
       return;
     }
     sending.current = true;
+    const link = sectionHash(project, "questions");
     try {
       await decide.mutateAsync({ id: item.id, stage: null, shown: { staged: item.staged !== null, readAt: round.dataUpdatedAt } });
     } catch (error) {
       sending.current = false;
       const refusal = apiErrorOf(error);
-      announce(t("round.unstageRefused", { id: item.id, message: refusal.message }), "assertive");
-      if (top.current !== null) {
-        setUnstageRefusal({ id: item.id, message: refusal.message });
-      }
+      // The stage stays on its item; the refusal is an error toast (row 7).
+      notify({ project, ...refusalOf(refusal, [{ key: "round.unstageRefused", values: { id: item.id, message: refusal.message } }]), tone: "error", toast: true, link });
       return;
     }
     sending.current = false;
-    announce(t("round.unstaged", { id: item.id }));
+    // The stage goes from its item: listed only.
+    notify({ project, words: [{ key: "round.unstaged", values: { id: item.id } }], tone: "success", toast: false, link });
     if (top.current !== null) {
-      setUnstageRefusal(null);
       unstaged.current = item.id;
     }
   }
@@ -283,11 +304,8 @@ export function RoundScreen({ project, round, memory }: { project: string; round
     focusLater(() => (back?.isConnected === true ? back : null));
   }
 
-  /** The daemon's answer, spoken and shown; the item has left the sheet, so focus goes to the sheet. */
-  function confirmed(id: string, answered: Proposal) {
-    const said = confirmedLine(id, answered, t);
-    announce(memory.onView(project) ? said : t("round.saidOf", { project, said }));
-    setConfirmedSaid({ id, answered });
+  /** The daemon's answer, which the dialog has told; the item has left the sheet, so focus goes to the sheet. */
+  function confirmed() {
     setConfirming(null);
     focusLater(() => top.current);
   }
@@ -338,14 +356,10 @@ export function RoundScreen({ project, round, memory }: { project: string; round
           id={confirming.id}
           team={confirming.team}
           onClose={closeConfirm}
-          onConfirmed={(answered) => {
-            confirmed(confirming.id, answered);
-          }}
+          onConfirmed={confirmed}
         />
       </Suspense>
     );
-  // A visible copy; screen readers hear it through the page's live region (useAnnounce).
-  const confirmedResult = confirmedSaid === null ? null : <p className="decision-result">{confirmedLine(confirmedSaid.id, confirmedSaid.answered, t)}</p>;
   const notes =
     sheet.notes.length === 0 ? null : (
       <ul className="note-list" aria-label={t("round.notes")}>
@@ -355,25 +369,6 @@ export function RoundScreen({ project, round, memory }: { project: string; round
           </li>
         ))}
       </ul>
-    );
-  const droppedNotice =
-    dropped.length === 0 ? null : (
-      <div className="notice round-dropped" role="status">
-        <p className="notice-title">
-          <Icon name="info" />
-          <span>{dropped.length === 1 ? t("round.droppedOne", { ids: listed(dropped, t) }) : t("round.droppedMany", { ids: listed(dropped, t) })}</span>
-        </p>
-        <p>{t("round.droppedWhy")}</p>
-        <Button
-          appearance="subtle"
-          onClick={() => {
-            update((current) => ({ ...current, dropped: [] }));
-            focusLater(() => top.current);
-          }}
-        >
-          {t("round.dismiss")}
-        </Button>
-      </div>
     );
   const rereadFailure =
     round.error === null ? null : (
@@ -385,8 +380,6 @@ export function RoundScreen({ project, round, memory }: { project: string; round
   if (items.length === 0) {
     return (
       <div className="round" ref={top} tabIndex={-1}>
-        {confirmedResult}
-        {droppedNotice}
         <EmptyState
           level={2}
           title={t("round.emptyTitle")}
@@ -411,7 +404,7 @@ export function RoundScreen({ project, round, memory }: { project: string; round
 
   const all = Math.min(items.length + sheet.more, ROUND_LIMIT_MAX);
   const answered = ready.length;
-  const details = replacing.length > 0 || changed.length > 0 || unwritten.length > 0 || postFailure !== null || result !== null;
+  const details = replacing.length > 0 || changed.length > 0 || unwritten.length > 0 || postFailure !== null;
   return (
     <div className="round" ref={top} tabIndex={-1}>
       <div className="round-intro">
@@ -434,8 +427,6 @@ export function RoundScreen({ project, round, memory }: { project: string; round
           <span>{t("round.draftsKept")}</span>
         </p>
       </div>
-      {confirmedResult}
-      {droppedNotice}
       {rereadFailure}
       {staged > 0 && <ConfirmOnTerminal root={root} count={staged} />}
       <ol className="round-list" aria-label={t("round.listLabel")} aria-busy={round.isPlaceholderData}>
@@ -449,7 +440,6 @@ export function RoundScreen({ project, round, memory }: { project: string; round
             busy={busy || round.isPlaceholderData}
             canStage={canStage}
             canConfirm={confirmer !== null}
-            unstageRefusal={unstageRefusal !== null && unstageRefusal.id === item.id ? unstageRefusal.message : null}
             onDraft={changeDraft}
             onUnstage={onUnstage}
             onConfirm={onConfirm}
@@ -484,21 +474,6 @@ export function RoundScreen({ project, round, memory }: { project: string; round
               </p>
             </div>
           )}
-          {/* A visible copy; screen readers hear it through the page's live region (useAnnounce). */}
-          {result !== null && (
-            <div className="decision-result">
-              <p>{summaryOf(result, t)}</p>
-              {result.notes.length > 0 && (
-                <ul className="note-list" aria-label={t("round.resultNotes")}>
-                  {result.notes.map((note, index) => (
-                    <li key={`${String(index)}-${note}`} lang="en">
-                      {shownSlot(note)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
         </section>
       )}
       <section className="round-stage" aria-labelledby="round-stage-title" aria-busy={busy}>
@@ -506,8 +481,8 @@ export function RoundScreen({ project, round, memory }: { project: string; round
           {t("round.stageTitle")}
         </h2>
         <p className="round-stage-count">{posting ? t("round.posting") : answered === 0 ? t("round.nonePicked") : t("round.ready", { count: answered })}</p>
-        {!posting && (postFailure !== null || result !== null) && (
-          // The last Stage's outcome in one line, here where it was pressed; at length above the bar.
+        {!posting && postFailure !== null && (
+          // A refused Stage in one line, here where it was pressed; at length above the bar, its form.
           <p className="round-stage-outcome">
             <button
               type="button"
@@ -516,11 +491,7 @@ export function RoundScreen({ project, round, memory }: { project: string; round
                 atLength.current?.focus();
               }}
             >
-              {postFailure !== null
-                ? postFailure.status === 0
-                  ? t("round.outcomeNoAnswer")
-                  : t("round.outcomeRefused")
-                : t("round.outcome", { staged: result?.staged ?? 0, count: result?.sent ?? 0 })}
+              {postFailure.status === 0 ? t("round.outcomeNoAnswer") : t("round.outcomeRefused")}
             </button>
           </p>
         )}

@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [guide]
 owner: owner
-reviewed: 2026-11-20
+reviewed: 2026-12-05
 summarises: [docs/canon/spec-check-links.md#feature-documents, docs/canon/decision-record-template.md#config, docs/canon/decision-record.md#steps, docs/canon/documentation-system.md#5-the-promotion-rule, docs/canon/documentation-system.md#6-specs-are-consumables]
 ---
 
@@ -51,7 +51,7 @@ An agent drafts a spec with `propose_change {kind: "create", target: "docs/featu
 
 ### Screen
 
-Inbox lists open deciding items; the owner stages an answer there, or answers a batch on Questions, and confirms each on a terminal (or with one click on a hub). Documents shows each canon page's decisions, grouped as accepted, superseded and rejected (`guide:documents#GD-DOCUMENTS-BEHIND-DECISION`).
+Inbox lists every open proposal: changes, drift and deciding items. Questions lists the open deciding items alone (questions, discrepancies, decisions) on one sheet, each item opening read-only over it. The owner stages an answer in either, on Questions a batch at once, and confirms each on a terminal, or on a hub with its own Confirm, one at a time. Documents shows each canon page's decisions, grouped as accepted, superseded and rejected (`guide:documents#GD-DOCUMENTS-BEHIND-DECISION`).
 
 ## Where it lives
 

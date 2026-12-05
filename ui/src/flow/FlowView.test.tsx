@@ -7,7 +7,9 @@ import { ASIDE, asideClient, asideFiring, asideLens, OPEN_DAY } from "../test/as
 import { studioClient, TYPE_A, TYPE_B, type StudioReads } from "../test/flowStub";
 import { mouse, pointer, pressAndMove, stubCanvas, stubFocusVisible, viewOf } from "../test/press";
 import { renderApp } from "../test/render";
+import { toastLink, toastOf } from "../test/toasts";
 import { enT } from "../test/text";
+import { expectFrame } from "../test/frame";
 import { focusables } from "../ui/Dialog";
 import { FLOW_DASHES, dashOf, edgeWords, shortWhen, typeColour, typesOf, WHEN_SHOWN } from "./labels";
 
@@ -907,7 +909,8 @@ describe("gap items and the hand-off (D11, cut 2c), from the Gaps control (flow-
       expect(client.createCard).toHaveBeenCalledTimes(1);
     });
     expect(client.createCard.mock.calls[0]?.[1]).toMatchObject({ title: "Gap cycle-no-repeat: B + E", target: ["B", "E"], goal: "a loop with no repeat edge: write the edge closing it as {to: ID, kind: repeat}" });
-    expect(await within(panel()).findByText("C-0001 created.")).toBeTruthy();
+    // A success toast linking the card on the Board (docs/features/ui-notifications.md "Acceptance criteria", NT8).
+    expect(toastLink(await waitFor(() => toastOf("C-0001 created.")))).toBe("#/alpha/board/C-0001");
     expect(client.getTasks).not.toHaveBeenCalled();
   });
 
@@ -1408,6 +1411,8 @@ describe("the scenario on flow-aside (RM-0094)", () => {
       fireEvent.click(button);
       const dialog = await screen.findByRole("dialog", { name: "Records for the AI (141)" });
       expect(dialog.getAttribute("aria-modal")).toBe("true");
+      // One frame (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+      expectFrame(dialog);
       expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Records for the AI (141)");
       await within(dialog).findByRole("group", { name: "hunch" });
       expect(flowCalls(client).flow.slice(1)).toEqual([{ root: "WBAY-KILN", depth: 1 }]);
@@ -1838,7 +1843,7 @@ describe("the minimal panel (DM-14 of doc-modal)", () => {
     });
   });
 
-  it("says a card made from a box in that box's panel alone: another selection takes the note away (the review's nit)", async () => {
+  it("says a card made from a box in a success toast linking it, never a note in the panel (NT8)", async () => {
     const client = await bisque();
     client.createCard.mockResolvedValue(aCardWrite("C-0042"));
     fireEvent.click(within(panel()).getByRole("button", { name: "New task" }));
@@ -1846,7 +1851,11 @@ describe("the minimal panel (DM-14 of doc-modal)", () => {
     expect(within(dialog).getByLabelText<HTMLTextAreaElement>("Source", { exact: false }).value).toBe("POT-BISQUE");
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Fire it" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
-    expect(await within(panel()).findByText("C-0042 created.")).toBeTruthy();
+    const toast = await waitFor(() => toastOf("C-0042 created."));
+    expect(toast.classList.contains("toast-success")).toBe(true);
+    expect(toastLink(toast)).toBe("#/flow-aside/board/C-0042");
+    // M: keep the note inline.
+    expect(within(panel()).queryByText("C-0042 created.")).toBeNull();
     fireEvent.keyDown(box("POT-BISQUE"), { key: "Escape" });
     await waitFor(() => {
       expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Firing run");

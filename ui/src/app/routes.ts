@@ -5,7 +5,8 @@ import { isSectionId, sectionLabel, SECTIONS, type SectionId } from "./sections"
  * Where the hash points: `#/<project>` (its home), `#/<project>/<section>[/<id>]`, a page
  * `#/<project>/board/<C>/page` or `#/<project>/tree/<REF>/page`, `#/` (replaced by the first
  * project's home) or nowhere known. A project or section route may carry the document modal, the
- * `doc` pair after the first raw `?` (docs/features/doc-modal.md "Acceptance criteria", DM-5).
+ * `doc` pair after the first raw `?` (docs/features/doc-modal.md "Acceptance criteria", DM-5); the
+ * Questions section the proposal modal, the `proposal` pair (docs/features/ui-ergonomics.md "Data").
  */
 export type Route =
   | { type: "home" }
@@ -26,6 +27,8 @@ export type Route =
       view?: "page";
       /** The document modal's REF, decoded; absent with none. */
       doc?: string;
+      /** Questions' alone: the proposal modal's ID, the first `proposal` pair decoded to a non-empty string; absent with none. */
+      proposal?: string;
     }
   /** Activity, `#/<p>/feed[/needs-me]`: the nav's second entry, never an eleventh section (docs/features/auto-feed.md "The UI"). */
   | { type: "feed"; project: string; tab: FeedTab }
@@ -57,6 +60,9 @@ const PAGED: readonly SectionId[] = ["board", "tree"];
 /** The hash key of the document modal. */
 const DOC_KEY = "doc";
 
+/** The hash key of Questions' proposal modal (docs/features/ui-ergonomics.md "Data", The hash pair). */
+const PROPOSAL_KEY = "proposal";
+
 function decode(segment: string): string | null {
   try {
     return decodeURIComponent(segment);
@@ -67,8 +73,25 @@ function decode(segment: string): string | null {
 
 /** Whether a `key=value` pair (or a bare key) of the query is a `doc` pair. */
 function isDocPair(pair: string): boolean {
+  return isPairOf(pair, DOC_KEY);
+}
+
+/** Whether a `key=value` pair (or a bare key) of the query has `key`. */
+function isPairOf(pair: string, key: string): boolean {
   const at = pair.indexOf("=");
-  return (at < 0 ? pair : pair.slice(0, at)) === DOC_KEY;
+  return (at < 0 ? pair : pair.slice(0, at)) === key;
+}
+
+/** The first `proposal` pair of `pairs` whose value decodes to a non-empty ID, else null. */
+function proposalIn(pairs: readonly string[]): string | null {
+  for (const pair of pairs) {
+    const at = pair.indexOf("=");
+    const value = !isPairOf(pair, PROPOSAL_KEY) || at < 0 ? null : decode(pair.slice(at + 1));
+    if (value !== null && value !== "") {
+      return value;
+    }
+  }
+  return null;
 }
 
 /** The query's pairs split: the first `doc` whose value decodes to a non-empty REF, and every other pair as written. */
@@ -104,7 +127,10 @@ export function parseHash(hash: string): Route {
   }
   const { doc, rest } = splitDoc(raw.slice(mark + 1));
   const withQuery = route.type === "section" && route.section === "flow" && rest.length > 0 ? { ...route, query: rest.join("&") } : route;
-  return doc === null ? withQuery : { ...withQuery, doc };
+  // The proposal modal is read on Questions alone.
+  const proposal = route.type === "section" && route.section === "questions" ? proposalIn(rest) : null;
+  const withProposalRead = proposal === null ? withQuery : { ...withQuery, proposal };
+  return doc === null ? withProposalRead : { ...withProposalRead, doc };
 }
 
 function parsePath(path: string): Route {
@@ -221,6 +247,26 @@ export function withoutDoc(hash: string): string {
     return hash;
   }
   const kept = pairs.filter((pair) => !isDocPair(pair));
+  return kept.length === 0 ? base : `${base}?${kept.join("&")}`;
+}
+
+/**
+ * The hash with Questions' proposal modal on `id`: every `proposal` pair removed, `proposal=<id>`
+ * put first after `?`, any pair that stood there after it (docs/features/ui-ergonomics.md "Data").
+ */
+export function withProposal(hash: string, id: string): string {
+  const { base, pairs } = hashParts(hash);
+  const kept = (pairs ?? []).filter((pair) => !isPairOf(pair, PROPOSAL_KEY));
+  return `${base}?${[`${PROPOSAL_KEY}=${encodeURIComponent(id)}`, ...kept].join("&")}`;
+}
+
+/** The hash without the proposal modal: every `proposal` pair removed, and the `?` when none remains. */
+export function withoutProposal(hash: string): string {
+  const { base, pairs } = hashParts(hash);
+  if (pairs === null) {
+    return hash;
+  }
+  const kept = pairs.filter((pair) => !isPairOf(pair, PROPOSAL_KEY));
   return kept.length === 0 ? base : `${base}?${kept.join("&")}`;
 }
 

@@ -13,8 +13,12 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  // The viewer's choices kept in storage (the tree's Show drift, docs/features/ui-tree-drift.md) start each test cleared.
+  // The viewer's choices kept in storage (the tree's Show drift, docs/features/ui-tree-drift.md) start each test cleared;
+  // so do this tab's notifications, a new page's store with nothing listed (docs/features/ui-notifications.md "Data").
   window.localStorage.clear();
+  window.sessionStorage.clear();
+  const { resetNotifications } = await import("../ui/notify");
+  resetNotifications();
   // Each test starts in English, `<html lang>` with it, Russian's chunk loaded once per file so a
   // switch is at once (docs/canon/ui-languages.md "Tests"). Read here, not imported above: a test
   // file mocking the catalog loads it first.

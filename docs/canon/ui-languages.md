@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [ui]
 owner: owner
-reviewed: 2026-11-23
+reviewed: 2026-12-05
 ---
 
 # UI languages: the chrome in English and Russian
@@ -58,9 +58,9 @@ Every screen and panel. Every `src/` directory but `api/`, `i18n/`, `mocks/`, `s
 
 ## Size
 
-The gate is **first-load JS**: the entry `<script>` of `ui/dist/index.html` plus every `<link rel="modulepreload">` it lists, raw bytes on disk, as sent (no `content-encoding`, `serve-ui.md`). Each UI slice prints it in its "Implementation" with the first-load gzip (Vite's per-chunk figures, summed) and `ru-*.js` raw and gzip (a proxy may compress). Baseline, 2026-11-09 (RM-0090): 768.96 kB (`Icon-*.js`: i18next, English), gzip 219.15 kB; `ru-*.js` 134.98 kB, gzip 31.13 kB.
+The gate is **first-load JS**: the entry `<script>` of `ui/dist/index.html` plus every `<link rel="modulepreload">` it lists, raw bytes on disk, as sent (no `content-encoding`, `serve-ui.md`). Each UI slice prints it in "Implementation" with the first-load gzip (Vite's chunk figures summed) and `ru-*.js` raw and gzip (a proxy may compress). Baseline, 2026-11-09 (RM-0090): 768.96 kB (`Icon-*.js`: i18next, English), gzip 219.15 kB; `ru-*.js` 134.98 kB, gzip 31.13 kB.
 
-**Bar: 845 kB**, the baseline plus 10 %. A slice that would pass it moves a part out of first load (a lazy chunk: `HealthRegions`, `RoundScreen`, `Markdown`, `DocBody`, `RoadmapView`, `GraphView`, `DepartmentOverview`, `MapView`, `RingsView`, `FeedView`, `CardPage`, `DocumentsView`, `BindingsPanel`, `TasksView`, the comments' four, `ReferencesPart`) before it ships; the bar is never raised. `ru-*.js` has none: only a Russian viewer fetches it, once a page. At RM-0138: 817 011 B.
+**Bar: 845 kB**, the baseline plus 10 %. A slice that would pass it moves a part out of first load (a lazy chunk: `HealthRegions`, `RoundScreen`, `Markdown`, `DocBody`, `RoadmapView`, `GraphView`, `DepartmentOverview`, `MapView`, `RingsView`, `FeedView`, `CardPage`, `DocumentsView`, `BindingsPanel`, `TasksView`, the comments' four, `ReferencesPart`, `NotificationsPanel`) before it ships; the bar never rises. `ru-*.js` has none: only a Russian viewer fetches it, once a page. At RM-0150: 834 284 B.
 
 **Reload.** A page open across a redeploy asks for lazy chunks that are gone, and `React.lazy` keeps the failure. `app/reload.ts`, installed by `main.tsx` before `readyLanguage()`, takes `vite:preloadError` (from first load's `preload-helper-*.js`) and reloads once per build, silently: `sessionStorage` `specengine.reloaded` holds the entry's hashed `import.meta.url`; holding this build, or a storage call throwing, leaves the route's error and Retry. Never `preventDefault`. `index.ts` chains Russian's handlers on the bare `import("./ru")`, outside Vite's wrapper, so its failure reaches the reload too.
 

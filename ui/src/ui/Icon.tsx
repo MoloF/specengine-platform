@@ -14,6 +14,8 @@ const PATHS = {
   superseded: "M2.5 8h10 M9 4.5 12.5 8 9 11.5",
   mock: "M6 2h4 M6.8 2v4L3 13a.8.8 0 0 0 .7 1.2h8.6A.8.8 0 0 0 13 13L9.2 6V2 M4.6 10h6.8",
   keyboard: "M1.8 4.5h12.4v7H1.8z M4 7h.1 M6.5 7h.1 M9 7h.1 M11.5 7h.1 M5 9.3h6",
+  // The header's list of this tab's acts (docs/features/ui-notifications.md "Description and interactions", 5).
+  bell: "M4 11.5V7a4 4 0 0 1 8 0v4.5l1.3 1.3H2.7L4 11.5Z M6.6 13.3a1.5 1.5 0 0 0 2.8 0",
   alert: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z M8 5v3.6 M8 10.8v.2",
   retry: "M13 8a5 5 0 1 1-1.5-3.6 M13 2.8v2.6h-2.6",
   recommended: "M8 2.3l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11.1 4.5 13l.8-3.9-2.9-2.7 3.9-.5L8 2.3Z",

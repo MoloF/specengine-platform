@@ -1,4 +1,5 @@
 import type { Translate } from "../i18n";
+import { sayIn, type Said } from "./said";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -37,13 +38,39 @@ const STAMP_PARTS = new Intl.DateTimeFormat("en-US", {
   hourCycle: "h23",
 });
 
-/** A stored time in UTC, minutes precision, its order the catalog's (`2026-10-05 21:14 UTC` in English); raw when it does not parse. */
-export function formatUtc(stored: string, t: Translate): string {
+/**
+ * A stored time's UTC stamp as the catalog's key and its digits, so it reads in whatever language
+ * draws it later (a notification's words: docs/features/ui-notifications.md "Data"); raw when it does not parse.
+ */
+export function utcStamp(stored: string): Said | string {
   const at = Date.parse(stored);
   if (Number.isNaN(at)) {
     return stored;
   }
   const parts = new Map(STAMP_PARTS.formatToParts(at).map((part) => [part.type, part.value]));
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.get(type) ?? "";
-  return t("ui.time.stamp", { year: part("year"), month: part("month"), day: part("day"), hour: part("hour"), minute: part("minute") });
+  return { key: "ui.time.stamp", values: { year: part("year"), month: part("month"), day: part("day"), hour: part("hour"), minute: part("minute") } };
+}
+
+/** A stored time in UTC, minutes precision, its order the catalog's (`2026-10-05 21:14 UTC` in English); raw when it does not parse. */
+export function formatUtc(stored: string, t: Translate): string {
+  const stamp = utcStamp(stored);
+  return typeof stamp === "string" ? stamp : sayIn(stamp, t);
+}
+
+/** One formatter per language, made once: a day and a time in the viewer's language and time zone. */
+const LOCAL_TIMES = new Map<string, Intl.DateTimeFormat>();
+
+/** A stored time in the viewer's language and time zone, e.g. `Nov 16, 01:02` in English, as Activity shows it; raw when it does not parse. */
+export function formatLocal(stored: string, language: string): string {
+  const at = Date.parse(stored);
+  if (Number.isNaN(at)) {
+    return stored;
+  }
+  let format = LOCAL_TIMES.get(language);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    LOCAL_TIMES.set(language, format);
+  }
+  return format.format(at);
 }

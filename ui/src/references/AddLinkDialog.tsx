@@ -4,6 +4,7 @@ import { useReferenceWrite } from "../api/referenceQueries";
 import { actingName, useActing } from "../board/acting";
 import { ActingNote, TextArea, TextField, WriteDialog } from "../board/CardDialogs";
 import { useTranslate } from "../i18n";
+import { listRefusal } from "../ui/notify";
 
 // Add a link… (docs/features/work-references.md "UI"): its address, required, a title and "what
 // matters", both optional for a link; one POST under the acting name, the daemon judging the address
@@ -37,7 +38,9 @@ export function AddLinkDialog({ project, on, onClose, onAdded }: { project: stri
           onAdded(made.id);
           return null;
         } catch (error) {
-          return apiErrorOf(error).message;
+          const refusal = apiErrorOf(error);
+          listRefusal(project, refusal, [{ key: "notifications.refusedOn", values: { id: on } }]);
+          return refusal.message;
         }
       }}
     >

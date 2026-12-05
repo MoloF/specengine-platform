@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [ui]
 owner: owner
-reviewed: 2026-11-22
+reviewed: 2026-12-05
 ---
 
 # UI client: reads, live re-reads, stored choices and the one outside link
@@ -28,7 +28,7 @@ Two keep their own rules (`health.md` "UI"): the health read owes one trailing r
 
 ## Stored choices
 
-Per viewer, in `localStorage`: `specengine.board.as` (`board-screen.md` "The acting name"), `specengine.board.lanes.<p>` and `specengine.board.level.<p>` (`board-lanes.md`), `specengine.workspace.<p>[.<login>]` and `specengine.module.<p>[.<login>]` (`workspaces.md`), `specengine.language`, `specengine.theme`, `specengine.feed.seen.<p>[.<login>]` (Activity's last seen `seq`) and `specengine.tasks.sort.<p>` (`spec-feed.md` "UI"), `specengine.mentions.seen.<p>[.<login>]` (the Mentions rows last shown, `comments-surfaces.md`), and the Tree's Show drift. Everything else is per-project screen state in the Shell.
+Per viewer, in `localStorage`: `specengine.board.as` (`board-screen.md` "The acting name"), `specengine.board.lanes.<p>`, `specengine.board.level.<p>` and `specengine.board.columns.<p>` (`board-lanes.md`), `specengine.workspace.<p>[.<login>]` and `specengine.module.<p>[.<login>]` (`workspaces.md`), `specengine.language`, `specengine.theme`, `specengine.feed.seen.<p>[.<login>]` (Activity's last seen `seq`) and `specengine.tasks.sort.<p>` (`spec-feed.md` "UI"), `specengine.mentions.seen.<p>[.<login>]` (the Mentions rows last shown, `comments-surfaces.md`), and the Tree's Show drift. Per tab, in `sessionStorage`: `specengine.notifications[.<login>]`, the list of this tab's writes (`ui-notifications.md` "Stored list"), and `specengine.reloaded` (`ui-languages.md` "Size"). Everything else is per-project screen state in the Shell.
 
 ## The door's link
 
@@ -36,4 +36,4 @@ Every `href` in `ui/src` comes from `routes.ts` but one: a step-up refusal's lin
 
 ## Tests
 
-UI `src/api/live.test.tsx` (TF10-TF12), `feed.live.test.tsx` (FD6), `feed/feed.test.ts`, `catalog.live.test.tsx`, `delivery.live.test.tsx`, `roadmap.live.test.tsx`, `round/QuestionsView.test.tsx`, `queries.test.tsx`, `api/door.test.ts`, `board/level.test.ts`, `comments/mentions.test.tsx`, `policy.test.ts`.
+UI `src/api/live.test.tsx` (TF10-TF12), `feed.live.test.tsx` (FD6), `feed/feed.test.ts`, `catalog.live.test.tsx`, `delivery.live.test.tsx`, `roadmap.live.test.tsx`, `round/QuestionsView.test.tsx`, `queries.test.tsx`, `api/door.test.ts`, `board/level.test.ts`, `board/columns.test.ts`, `comments/mentions.test.tsx`, `policy.test.ts`.

@@ -1,19 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { apiErrorOf } from "../api/client";
-import { doorRefusalOf } from "../api/door";
 import { useConfirmProposal, useConfirmRead, useProposal } from "../api/queries";
 import type { ApiError, Proposal, Team } from "../api/types";
 import { useTranslate, type Translate } from "../i18n";
+import { sectionHash } from "../app/routes";
 import { fill, slot } from "../i18n/fill";
-import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { DiffView } from "../ui/DiffView";
 import { Icon } from "../ui/Icon";
+import { listRefusal, notify, refusalOf, toneOf, type Said } from "../ui/notify";
 import { Refusal } from "../ui/Refusal";
 import { Skeleton } from "../ui/states";
 import { shownConfirmSlot, shownConfirmText } from "../ui/text";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
+import { confirmedSaid } from "./decisions";
 
 /**
  * The door's refusal, a 401: observed on a hub, a one-factor session's `fetch` of this step-up route
@@ -24,9 +25,14 @@ import { useRetainedFailure } from "../ui/useRetainedFailure";
  * says that nothing was confirmed (`docs/features/hub-confirm.md` "Description and interactions").
  */
 
+/** The heading of a refusal, as a key; the daemon's own words stand under it, a door's 401 its own notice. */
+export function headingKey({ status }: ApiError): Said {
+  return { key: status === 0 ? "inbox.confirm.noAnswer" : "inbox.confirm.refused" };
+}
+
 /** The heading of a refusal; the daemon's own words stand under it, a door's 401 its own notice. */
-function headingOf({ status }: ApiError, t: Translate): string {
-  return status === 0 ? t("inbox.confirm.noAnswer") : t("inbox.confirm.refused");
+export function headingOf(error: ApiError, t: Translate): string {
+  return t(headingKey(error).key);
 }
 
 /**
@@ -34,7 +40,7 @@ function headingOf({ status }: ApiError, t: Translate): string {
  * nothing to consent to, so Confirm stays off. Read by the keys, never the kind: an applying kind's
  * document carries `new_text`, a deciding kind's and a drift item's never.
  */
-function lacksDiff(review: Proposal): boolean {
+export function lacksDiff(review: Proposal): boolean {
   return review.new_text !== null && review.diff === null;
 }
 
@@ -43,7 +49,7 @@ function lacksDiff(review: Proposal): boolean {
  * True on every hub: the click pushes nothing, though a `--push` hub's sync sends the commit later
  * (`docs/features/hub-git.md`).
  */
-function effectOf(review: Proposal, t: Translate): string | null {
+export function effectOf(review: Proposal, t: Translate): string | null {
   const stage = review.staged;
   if (stage === null) {
     return null;
@@ -56,7 +62,7 @@ function effectOf(review: Proposal, t: Translate): string | null {
  * kind's record to come stands in the question. An applying kind with no diff: the review's notes
  * in its place, which say why.
  */
-function ChangeShown({ review }: { review: Proposal }) {
+export function ChangeShown({ review }: { review: Proposal }) {
   const t = useTranslate();
   if (review.diff !== null) {
     return <DiffView diff={shownConfirmText(review.diff)} />;
@@ -114,6 +120,11 @@ function ChangeShown({ review }: { review: Proposal }) {
  * a reject's follow-up) keeps the dialog open (`docs/features/hub-git.md` "Status and the screen"):
  * `Confirmed.` and the notes as text, Confirm gone, focus on Close; Close, or Esc, hands the document
  * on, once. A clean confirm's document holds none, so it is handed on at once, as before.
+ *
+ * Every answer is told here, whoever opened the dialog (docs/features/ui-notifications.md
+ * "Description and interactions", 6, 7): a clean 200 a success toast linking the item; one with notes
+ * a read notice entry, the dialog saying it; a refusal an entry, the dialog showing it, or, once the
+ * dialog is gone, an error toast naming the project, a door's 401 its step-up words and login page.
  */
 export function ConfirmDialog({
   project,
@@ -134,12 +145,11 @@ export function ConfirmDialog({
   const read = useConfirmRead(project, id);
   const proposal = useProposal(project, id);
   const write = useConfirmProposal(project);
-  const announce = useAnnounce();
   const failedRead = useRetainedFailure(read.error ?? proposal.error, read.isFetching || proposal.isFetching);
   const [refusal, setRefusal] = useState<ApiError | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
-  /** The view is on screen: a refusal after the owner left (browser Back) is only spoken. */
+  /** The dialog is on screen: a refusal after the owner left (browser Back) is a toast. */
   const mounted = useRef(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
   /** A 200 whose document holds notes: shown here until Close hands it on. */
@@ -172,6 +182,8 @@ export function ConfirmDialog({
   }
 
   const failure = refusal ?? (failedRead === null ? null : apiErrorOf(failedRead));
+  /** The item's place: read-only in the Inbox once decided. */
+  const link = sectionHash(project, "inbox", id);
   const asked = failedRead === null ? read.data : undefined;
   const review = proposal.data?.id === id ? proposal.data : undefined;
   const sameVersion = asked !== undefined && review !== undefined && review.updated_at === asked.updated_at;
@@ -211,34 +223,33 @@ export function ConfirmDialog({
     } catch (error) {
       inFlight.current = false;
       const refused = apiErrorOf(error);
+      const words: Said[] = [{ key: "inbox.confirm.refusedSaid", values: { heading: headingKey(refused), id, message: refused.message } }];
       if (mounted.current) {
         setPending(false);
         setRefusal(refused);
+        listRefusal(project, refused, words, link);
       } else {
-        // The door's body is never spoken: its notice's own words are.
-        const door = doorRefusalOf(refused, window.location.href);
-        announce(
-          door !== null && "link" in door
-            ? t("inbox.confirm.refusedSaid", { heading: t("ui.stepUp.title"), id, message: t("ui.stepUp.text") })
-            : t("inbox.confirm.refusedSaid", { heading: headingOf(refused, t), id, message: refused.message }),
-          "assertive",
-        );
+        // The door's body is never shown or spoken: its notice's own words are, and its login page.
+        notify({ project, ...refusalOf(refused, words), tone: "error", toast: true, link });
       }
       return;
     }
-    // Notes to read: the dialog stays, Confirm gone; the POST is spent, so nothing sends it again.
+    const told = { project, words: [confirmedSaid(id, answered)], tone: toneOf({ refused: false, notes: answered.notes }), daemon: answered.notes, commit: answered.applied_commit, link };
+    // Notes to read: the dialog stays, Confirm gone, and says them; the POST is spent, so nothing sends it again.
     if (answered.notes.length > 0 && mounted.current) {
+      notify({ ...told, toast: false, silent: true });
       setPending(false);
       setDone(answered);
       return;
     }
+    notify({ ...told, toast: true });
     handOn(answered);
   }
 
   if (done !== null) {
     return (
       <Dialog title={t("inbox.confirm.title", { id })} onClose={cancel} className="confirm-dialog">
-        <div id={doneId} className="confirm-body" role="group" aria-label={t("inbox.confirm.did", { id })} tabIndex={0}>
+        <div id={doneId} className="dialog-body confirm-body" role="group" aria-label={t("inbox.confirm.did", { id })} tabIndex={0}>
           <p className="dialog-text confirm-done">
             {/* A check, no state's icon: a staged reject is confirmed too. */}
             <Icon name="selected" />
@@ -264,7 +275,7 @@ export function ConfirmDialog({
   const effect = review === undefined ? null : effectOf(review, t);
   return (
     <Dialog title={t("inbox.confirm.title", { id })} onClose={cancel} className="confirm-dialog">
-      <div className="confirm-body" role="group" aria-label={t("inbox.confirm.does", { id })} tabIndex={0}>
+      <div className="dialog-body confirm-body" role="group" aria-label={t("inbox.confirm.does", { id })} tabIndex={0}>
         {review !== undefined && (
           <>
             <p className="dialog-text agent-text" dir="auto">

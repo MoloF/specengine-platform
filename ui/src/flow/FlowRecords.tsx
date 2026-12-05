@@ -51,58 +51,60 @@ export function FlowRecords({ project, scope, scopeTitle, count, onClose }: { pr
   }, [listed, all]);
   return (
     <Dialog title={count === null ? t("flow.records.title") : t("flow.records.open", { count })} onClose={onClose} className="flow-records">
-      <p className="dialog-text">
-        {t("flow.records.about", { scope: scopeTitle })}
-      </p>
-      {read.data === undefined && read.error === null && (
-        <div aria-busy="true">
-          <Skeleton label={t("flow.records.reading")} lines={4} />
-        </div>
-      )}
-      {read.data === undefined && read.error !== null && (
-        <ErrorPanel
-          title={t("flow.records.failed")}
-          message={apiErrorOf(read.error).message}
-          retrying={read.isFetching}
-          attempt={read.errorUpdateCount}
-          onRetry={() => {
-            void read.refetch({ cancelRefetch: false });
-          }}
-        />
-      )}
-      {read.data !== undefined && read.data.reason !== null && (
-        <p className="verbatim" lang="en">
-          {read.data.reason}
+      <div className="dialog-body">
+        <p className="dialog-text">
+          {t("flow.records.about", { scope: scopeTitle })}
         </p>
-      )}
-      {listed !== null && read.data?.reason === null && listed.withId === 0 && listed.noId === 0 && <EmptyState title={t("flow.records.none")} level={3} />}
-      {listed !== null && listed.noId > 0 && (
-        <p className="flow-records-noid">
-          <a href={sectionHash(project, "tree", scope)}>{t("flow.records.noId", { count: listed.noId })}</a>
-        </p>
-      )}
-      {groups.length > 0 && (
-        <div ref={list} className="flow-records-list">
-          {groups.map((group, index) => (
-            // A group named by its heading, no landmark: one kind's records.
-            <div key={group.kind ?? ""} className="flow-records-group" role="group" aria-labelledby={`${kindId}-${String(index)}`}>
-              <h3 id={`${kindId}-${String(index)}`} className="flow-records-kind">
-                {group.kind === null ? t("flow.records.noKind") : <bdi>{group.kind}</bdi>}
-              </h3>
-              <ul>
-                {group.nodes.map((node) => (
-                  <li key={`${node.path}:${String(node.line)}`}>
-                    <DocLink project={project} docRef={nodeName(node)}>
-                      <bdi>{boxWords(node)}</bdi>
-                    </DocLink>
-                    {node.holds > 0 && <span className="flow-records-holds">{holdsText(node.holds, t)}</span>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
+        {read.data === undefined && read.error === null && (
+          <div aria-busy="true">
+            <Skeleton label={t("flow.records.reading")} lines={4} />
+          </div>
+        )}
+        {read.data === undefined && read.error !== null && (
+          <ErrorPanel
+            title={t("flow.records.failed")}
+            message={apiErrorOf(read.error).message}
+            retrying={read.isFetching}
+            attempt={read.errorUpdateCount}
+            onRetry={() => {
+              void read.refetch({ cancelRefetch: false });
+            }}
+          />
+        )}
+        {read.data !== undefined && read.data.reason !== null && (
+          <p className="verbatim" lang="en">
+            {read.data.reason}
+          </p>
+        )}
+        {listed !== null && read.data?.reason === null && listed.withId === 0 && listed.noId === 0 && <EmptyState title={t("flow.records.none")} level={3} />}
+        {listed !== null && listed.noId > 0 && (
+          <p className="flow-records-noid">
+            <a href={sectionHash(project, "tree", scope)}>{t("flow.records.noId", { count: listed.noId })}</a>
+          </p>
+        )}
+        {groups.length > 0 && (
+          <div ref={list} className="flow-records-list">
+            {groups.map((group, index) => (
+              // A group named by its heading, no landmark: one kind's records.
+              <div key={group.kind ?? ""} className="flow-records-group" role="group" aria-labelledby={`${kindId}-${String(index)}`}>
+                <h3 id={`${kindId}-${String(index)}`} className="flow-records-kind">
+                  {group.kind === null ? t("flow.records.noKind") : <bdi>{group.kind}</bdi>}
+                </h3>
+                <ul>
+                  {group.nodes.map((node) => (
+                    <li key={`${node.path}:${String(node.line)}`}>
+                      <DocLink project={project} docRef={nodeName(node)}>
+                        <bdi>{boxWords(node)}</bdi>
+                      </DocLink>
+                      {node.holds > 0 && <span className="flow-records-holds">{holdsText(node.holds, t)}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="dialog-actions">
         {listed !== null && !all && listed.withId > RECORDS_SHOWN && (
           <Button

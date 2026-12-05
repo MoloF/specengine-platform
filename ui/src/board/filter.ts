@@ -1,6 +1,7 @@
 import type { CardFlow, CardList, CardRow } from "../api/types";
 import { folded } from "../tasks/filter";
 import type { Translate } from "../i18n";
+import { searchText } from "../ui/idText";
 import { notInTheFlow, unassigned } from "./labels";
 
 // The Board's arrangement of the one answer already read: the filters, the tabs, the columns, where
@@ -15,19 +16,32 @@ export const NOBODY = "(Unassigned)";
 /** The cards a column shows before "Show all <n>". */
 export const COLUMN_SHOWN = 200;
 
-/** The filters, per project: each a folded value, ANY, or for the assignee NOBODY. */
+/** The filters, per project: each a folded value, ANY, or for the assignee NOBODY; Find the field's raw text. */
 export interface BoardFilters {
   discipline: string;
   assignee: string;
+  /** Find (docs/features/ui-ergonomics.md "Data", Board filters): the field as typed, matched by its search text. */
+  find: string;
 }
 
-export const NO_FILTERS: BoardFilters = { discipline: ANY, assignee: ANY };
+export const NO_FILTERS: BoardFilters = { discipline: ANY, assignee: ANY, find: "" };
 
-/** The two filters ANDed, compared folded (`ui/README.md` "Screen rules", Text). */
+/** Whether Find holds anything to match: its search text is not empty. */
+export function finds(filters: BoardFilters): boolean {
+  return searchText(filters.find) !== "";
+}
+
+/**
+ * The filters ANDed, compared folded (`ui/README.md` "Screen rules", Text): Discipline, Assignee and
+ * Find, whose search text (a pasted ID cleaned) a card's ID or title holds
+ * (docs/features/ui-ergonomics.md "Description and interactions", 3).
+ */
 export function matchesFilters(row: CardRow, filters: BoardFilters): boolean {
   const discipline = filters.discipline === ANY || (row.discipline !== null && folded(row.discipline) === filters.discipline);
   const assignee = filters.assignee === ANY || (filters.assignee === NOBODY ? row.assignee === null : row.assignee !== null && folded(row.assignee) === filters.assignee);
-  return discipline && assignee;
+  const needle = folded(searchText(filters.find));
+  const found = needle === "" || folded(row.id).includes(needle) || folded(row.title).includes(needle);
+  return discipline && assignee && found;
 }
 
 /** One entry of a filter's list: the folded key, the first spelling read. */

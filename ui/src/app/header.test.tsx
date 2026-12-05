@@ -80,11 +80,11 @@ describe("the one-line header (DF-14)", () => {
     expect(ruleOf(".app-header .header-button-label", narrow)).toMatch(/clip-path:\s*inset\(50%\);/);
   });
 
-  it("orders the brand, Project, Workspace, the config notes, Language, Theme, the mock indicator, Jump to and Shortcuts", async () => {
+  it("orders the brand, Project, Workspace, the config notes, Language, Theme, the mock indicator, Jump to, Shortcuts and the notifications' bell (docs/features/ui-notifications.md \"Description and interactions\", 5)", async () => {
     const shown = await header();
     await within(shown).findByRole("button", { name: /^Config notes/ });
-    const order = Array.from(shown.children, (child) => child.className.split(" ").find((name) => ["brand", "project-switcher", "workspace-switcher", "config-notes", "language-switcher", "theme-switcher", "data-source", "jump-button", "shortcuts-button"].includes(name)) ?? child.className);
-    expect(order).toEqual(["brand", "project-switcher", "workspace-switcher", "config-notes", "language-switcher", "theme-switcher", "data-source", "jump-button", "shortcuts-button"]);
+    const order = Array.from(shown.children, (child) => child.className.split(" ").find((name) => ["brand", "project-switcher", "workspace-switcher", "config-notes", "language-switcher", "theme-switcher", "data-source", "jump-button", "shortcuts-button", "notifications"].includes(name)) ?? child.className);
+    expect(order).toEqual(["brand", "project-switcher", "workspace-switcher", "config-notes", "language-switcher", "theme-switcher", "data-source", "jump-button", "shortcuts-button", "notifications"]);
     expect(screen.getByText("Mock data")).toBeTruthy();
   });
 

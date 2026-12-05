@@ -33,6 +33,9 @@ const INBOX_KEYS: readonly Shortcut[] = [
   [[typed("j"), "down"], (t) => t("app.shortcuts.inbox.next")],
   [[typed("k"), "up"], (t) => t("app.shortcuts.inbox.previous")],
   ...DECISION_KEYS.map(([kind, key]): Shortcut => [[typed(key)], (t) => verbOf(kind, t)]),
+  // The fast dialog's keys (docs/features/inbox-fast-confirm.md "Description and interactions", Keys).
+  [[typed("Shift+A")], (t) => t("app.shortcuts.inbox.fastAccept")],
+  [[typed("Shift+R")], (t) => t("app.shortcuts.inbox.fastReject")],
   JUMP,
   SHOW_LIST,
   CLOSE_DIALOG,
@@ -172,28 +175,30 @@ export function ShortcutsDialog({ section = null, onClose }: { section?: Section
   const keys = keysOf(section);
   return (
     <Dialog title={t("app.shortcuts.title")} onClose={onClose}>
-      <p className="dialog-text">{introOf(section, t)}</p>
-      <dl className="shortcut-list">
-        {keys.map(([caps, action]) => {
-          const said = action(t);
-          return (
-            <div key={said} className="shortcut">
-              <dt>
-                {caps.map((cap, index) => {
-                  const text = capText(cap, t);
-                  return (
-                    <span key={text}>
-                      {index > 0 && t("app.shortcuts.or")}
-                      <kbd>{text}</kbd>
-                    </span>
-                  );
-                })}
-              </dt>
-              <dd>{said}</dd>
-            </div>
-          );
-        })}
-      </dl>
+      <div className="dialog-body">
+        <p className="dialog-text">{introOf(section, t)}</p>
+        <dl className="shortcut-list">
+          {keys.map(([caps, action]) => {
+            const said = action(t);
+            return (
+              <div key={said} className="shortcut">
+                <dt>
+                  {caps.map((cap, index) => {
+                    const text = capText(cap, t);
+                    return (
+                      <span key={text}>
+                        {index > 0 && t("app.shortcuts.or")}
+                        <kbd>{text}</kbd>
+                      </span>
+                    );
+                  })}
+                </dt>
+                <dd>{said}</dd>
+              </div>
+            );
+          })}
+        </dl>
+      </div>
       <div className="dialog-actions">
         <button type="button" className="button" onClick={onClose} data-autofocus="">
           {t("app.shortcuts.close")}

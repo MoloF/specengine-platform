@@ -160,7 +160,8 @@ describe("the document modal (DM-9 of doc-modal)", () => {
 });
 
 // docs/features/handoff-progress.md "Acceptance criteria", M-1: the document's modal and page widen
-// with the card's, 1200 px or the viewport less 2rem.
+// with the card's, 1200 px or the viewport less 2rem; since ui-ergonomics (UE1) the modal's size is the
+// dialogs' one frame, `.dialog`'s, and `.doc-modal` sets none.
 describe("the document modal's width (M-1)", () => {
   /** A top-level rule's body, by its exact selector. */
   function ruleOf(selector: string): string {
@@ -170,9 +171,10 @@ describe("the document modal's width (M-1)", () => {
   }
 
   it("is 1200 px or the viewport less 2rem, the height less 2rem; its page as wide", () => {
-    // M: `.doc-modal` left at --modal-width-l.
-    expect(ruleOf(".doc-modal")).toMatch(/width:\s*min\(var\(--modal-width-xl\), 100vw - 2rem\);/);
-    expect(ruleOf(".doc-modal")).toMatch(/max-height:\s*calc\(100dvh - 2rem\);/);
+    // M: `.doc-modal` left at --modal-width-l; a size of its own beside the frame's.
+    expect(ruleOf(".dialog")).toMatch(/width:\s*min\(var\(--modal-width-xl\), 100vw - 2rem\);/);
+    expect(ruleOf(".dialog")).toMatch(/height:\s*min\(var\(--modal-height\), 100dvh - 2rem\);/);
+    expect(ruleOf(".doc-modal")).not.toMatch(/(^|[\s;])(max-)?(width|height):/);
     expect(ruleOf(".doc-page")).toMatch(/max-width:\s*var\(--modal-width-xl\);/);
   });
 });

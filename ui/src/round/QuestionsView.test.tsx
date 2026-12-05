@@ -7,6 +7,7 @@ import { ACTING_KEY } from "../board/acting";
 import { aRoundItem, aRoundSheet } from "../test/builders";
 import { renderApp } from "../test/render";
 import { STAGED_AT, stubClient, type StubClient } from "../test/stubClient";
+import { toastLink, toastOf, toastWords } from "../test/toasts";
 
 // docs/features/ui-round.md U-01 to U-10 on the Questions screen over a stub client whose live tail
 // a test drives by hand: the states, the sheet as sent, controls by structure with nothing picked,
@@ -337,8 +338,13 @@ describe("one POST; refused drafts stay, staged ones clear (U-04)", () => {
     await waitFor(() => {
       expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(summary);
     });
-    expect(document.querySelector(".decision-result p")?.textContent).toBe(summary);
-    expect(screen.getByRole("list", { name: "Notes from the daemon on the answers" }).textContent).toBe("PR-0001: a corrupt row (the stage's shape); not listed");
+    // A notice toast, an item not staged and the daemon's notes in its Details; nothing inline (NT8).
+    const toast = toastOf(summary);
+    expect(toast.classList.contains("toast-notice")).toBe(true);
+    expect(document.querySelector(".decision-result")).toBeNull();
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    expect(within(toast).getByRole("list", { name: "The daemon's words" }).textContent).toBe("PR-0001: a corrupt row (the stage's shape); not listed");
+    expect(toastLink(toast)).toBe("#/alpha/questions");
     // The sheet is read again: PR-0003 staged, its draft gone; PR-0005's kept and still ready.
     await waitFor(() => {
       expect(client.getRound.mock.calls.length).toBeGreaterThan(reads);
@@ -447,15 +453,27 @@ describe("drafts by ID (U-05)", () => {
     expect(stageButton().textContent).toBe("Stage 1 answer");
   });
 
-  it("drop the answer of an item no longer on the sheet, and say so", async () => {
+  it("drop the answer of an item no longer on the sheet, and say so in a warning toast, the next drop replacing it (NT8)", async () => {
     const { client, tail } = serving(aRoundSheet([aRoundItem({ id: "PR-0003" }), aRoundItem({ id: "PR-0005" })]));
     await openQuestions(client);
     fireEvent.click(within(await screen.findByRole("article", { name: "PR-0005" })).getByRole("radio", { name: "Reject with a reason" }));
     fireEvent.change(within(card("PR-0005")).getByLabelText("Reason for rejecting PR-0005"), { target: { value: "dup" } });
+    fireEvent.click(within(card("PR-0003")).getByRole("radio", { name: "Reject with a reason" }));
+    fireEvent.change(within(card("PR-0003")).getByLabelText("Reason for rejecting PR-0003"), { target: { value: "dup" } });
     client.state.round = aRoundSheet([aRoundItem({ id: "PR-0003" })]);
     tail.emit("proposal.rejected", { id: "PR-0005", reason: "settled on a terminal" });
-    const notice = (await screen.findByText("Your answer to PR-0005 was dropped")).closest('[role="status"]');
+    const notice = (await screen.findByText("Your answer to PR-0005 was dropped")).closest<HTMLElement>("[data-toast-region] .toast");
+    expect(notice?.classList.contains("toast-warning")).toBe(true);
     expect(notice?.textContent).toContain("No longer on the sheet");
+    expect(document.querySelector(".round-dropped, main [role='status'] .notice")).toBeNull();
+    // A second drop replaces the first toast.
+    client.state.round = aRoundSheet([]);
+    tail.emit("proposal.rejected", { id: "PR-0003", reason: "settled on a terminal" });
+    await screen.findByText("Your answer to PR-0003 was dropped");
+    expect(toastWords().filter((words) => words.includes("was dropped"))).toHaveLength(1);
+    client.state.round = aRoundSheet([aRoundItem({ id: "PR-0003" })]);
+    tail.emit("proposal.created", { id: "PR-0003" });
+    await screen.findByRole("article", { name: "PR-0003" });
     // Back on the sheet later, it starts afresh: nothing kept.
     client.state.round = aRoundSheet([aRoundItem({ id: "PR-0003" }), aRoundItem({ id: "PR-0005" })]);
     tail.emit("proposal.created", { id: "PR-0005" });
@@ -744,7 +762,7 @@ describe("a POST on its way while the owner leaves and comes back (review minor 
     expect(client.stageRoundAnswers).toHaveBeenCalledTimes(1);
     held.release();
     await waitFor(() => {
-      expect(document.querySelector(".decision-result p")?.textContent).toMatch(/^Staged 1 answer\./);
+      expect(toastWords()).toEqual([expect.stringMatching(/^Staged 1 answer\./)]);
     });
     await within(card("PR-0003")).findByRole("region", { name: "Staged decision" });
     expect(checkedIn("PR-0003")).toEqual(["Leave open"]);
@@ -768,14 +786,16 @@ describe("a POST on its way while the owner leaves and comes back (review minor 
     });
     await goTo("#/alpha/tasks", "Agent tasks");
     held.release();
-    // Said with no Questions screen on view: the words name the project.
+    // Said with no Questions screen on view, a toast that outlives the screen; the project is the one in view, so not named.
     await waitFor(() => {
-      expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/^Questions of alpha: Staged 1 answer\./);
+      expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/^Staged 1 answer\./);
     });
+    // Its toast, worded as it was spoken, outlives the screen.
+    expect(toastWords()).toEqual([expect.stringMatching(/^Staged 1 answer\./)]);
     await goTo("#/alpha/questions", "Questions");
     await within(await screen.findByRole("article", { name: "PR-0003" })).findByRole("region", { name: "Staged decision" });
     expect(checkedIn("PR-0003")).toEqual(["Leave open"]);
-    expect(document.querySelector(".decision-result p")?.textContent).toMatch(/^Staged 1 answer\./);
+    expect(document.querySelector(".decision-result")).toBeNull();
     expect(stageButton().textContent).toBe("Stage 0 answers");
   });
 });
@@ -818,15 +838,15 @@ describe("the sticky Stage bar (review minor 3)", () => {
     expect(within(details).getByText(/^Replaces the choice staged on/)).toBeTruthy();
     expect(within(details).getByText(/^Left out, nothing written yet/)).toBeTruthy();
     expect(bar.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-    // Staged at the second try: the outcome too sits above the bar, the bar still the count and Stage.
+    // Staged at the second try: its outcome a toast, the bar the count and Stage alone (NT1).
     fireEvent.click(stageButton());
     await waitFor(() => {
-      expect(document.querySelector(".decision-result p")?.textContent).toMatch(/^Staged 1 answer\./);
+      expect(toastWords()).toEqual([expect.stringMatching(/^Staged 1 answer\./)]);
     });
     const after = screen.getByRole("region", { name: "Stage your answers" });
-    expect(Array.from(after.children).map((child) => child.tagName)).toEqual(["H2", "P", "P", "BUTTON"]);
+    expect(Array.from(after.children).map((child) => child.tagName)).toEqual(["H2", "P", "BUTTON"]);
     expect(after.textContent).not.toContain("Staged 1 answer.");
-    expect(screen.getByRole("region", { name: "The answers to stage" }).querySelector(".decision-result")).not.toBeNull();
+    expect(document.querySelector(".decision-result, .round-stage-outcome")).toBeNull();
   });
 });
 
@@ -848,7 +868,7 @@ describe("a staged option's label as the sheet writes it (review minor 4)", () =
 });
 
 describe("review nits", () => {
-  it("a new Stage clears the last outcome while it is on its way; the POST's notes are written as the sheet writes them", async () => {
+  it("a Stage's outcome is a toast, never a line in the sheet; the POST's notes, in its Details, are written as the sheet writes them", async () => {
     const { client } = serving(aRoundSheet([aRoundItem({ id: "PR-0003", working_answer: "yes" }), aRoundItem({ id: "PR-0004", working_answer: "yes" })]));
     const asUsual = client.stageRoundAnswers.getMockImplementation();
     if (asUsual === undefined) {
@@ -859,9 +879,11 @@ describe("review nits", () => {
     fireEvent.click(within(await screen.findByRole("article", { name: "PR-0003" })).getByRole("radio", { name: "Take the working answer" }));
     fireEvent.click(stageButton());
     await waitFor(() => {
-      expect(document.querySelector(".decision-result p")?.textContent).toMatch(/^Staged 1 answer\./);
+      expect(toastWords()).toEqual([expect.stringMatching(/^Staged 1 answer\./)]);
     });
-    expect(screen.getByRole("list", { name: "Notes from the daemon on the answers" }).textContent).toBe("PR-0001: \\u{202e}corrupt");
+    const toast = toastOf(/^Staged 1 answer\./);
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    expect(within(toast).getByRole("list", { name: "The daemon's words" }).textContent).toBe("PR-0001: \\u{202e}corrupt");
     expect(document.body.textContent).not.toContain(RLO);
     holdPosts(client);
     fireEvent.click(within(card("PR-0004")).getByRole("radio", { name: "Take the working answer" }));
@@ -926,7 +948,7 @@ describe("the outcome where Stage was pressed (review iteration 3)", () => {
     });
   });
 
-  it("a 200: the bar says how many of the answers sent were staged", async () => {
+  it("a 200: the bar keeps the count and Stage, the outcome a notice toast naming the item not staged (NT1)", async () => {
     const items = [aRoundItem({ id: "PR-0003", working_answer: "yes" }), aRoundItem({ id: "PR-0004", working_answer: "yes" })];
     const { client } = serving(aRoundSheet(items));
     await openQuestions(client);
@@ -936,15 +958,16 @@ describe("the outcome where Stage was pressed (review iteration 3)", () => {
     client.state.round = aRoundSheet([items[0] as RoundItem, { ...(items[1] as RoundItem), updated_at: T1 }]);
     fireEvent.click(stageButton());
     await waitFor(() => {
-      expect(outcome()?.textContent).toBe("Staged 1 of 2: see the outcome below");
+      expect(toastWords()).toEqual([expect.stringMatching(/^Staged 1 answer; 1 answer not staged: PR-0004\./)]);
     });
-    fireEvent.click(outcome() as HTMLElement);
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "The answers to stage" }));
+    expect(toastOf(/^Staged 1 answer/).classList.contains("toast-notice")).toBe(true);
+    // M: render the success outcome line again.
+    expect(outcome()).toBeNull();
   });
 });
 
 describe("what a POST that settles after its screen left says (review iteration 3)", () => {
-  it("with no Questions screen of the project on view, a refusal is spoken assertively and names the project", async () => {
+  it("with no Questions screen of the project on view, a refusal is an error toast spoken assertively, the project named once where another is in view", async () => {
     const { client } = serving(aRoundSheet([aRoundItem({ id: "PR-0003", working_answer: "yes" })]));
     const message = "spec: the queue is locked";
     let fail: () => void = () => undefined;
@@ -962,15 +985,17 @@ describe("what a POST that settles after its screen left says (review iteration 
     await waitFor(() => {
       expect(client.stageRoundAnswers).toHaveBeenCalledTimes(1);
     });
-    await goTo("#/alpha/tasks", "Agent tasks");
+    await goTo("#/beta/tasks", "Agent tasks");
     act(() => {
       fail();
     });
+    // The region names the project, once (M: the words name it too).
     await waitFor(() => {
-      expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe(
-        `Questions of alpha: the daemon refused the answers; nothing was staged. ${message}`,
-      );
+      expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe(`alpha: The daemon refused the answers; nothing was staged. Your answers are kept. ${message}`);
     });
+    const toast = toastOf("The daemon refused the answers; nothing was staged. Your answers are kept.");
+    expect(toast.querySelector(".toast-project")?.textContent).toBe("alpha");
+    expect(toast.textContent.match(/alpha/g)).toHaveLength(1);
   });
 
   it("with a Questions screen of the project on view again, the refusal is its alert alone: nothing spoken twice", async () => {

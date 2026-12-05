@@ -2,25 +2,28 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent 
 import { apiErrorOf } from "../api/client";
 import { useInbox, useProposal, useStageDecision, withActing, type ProposalQuery } from "../api/queries";
 import type { ApiError, Proposal, StageChoice, Team } from "../api/types";
+import type { FastAct } from "./FastDecision";
 import { replaceHash } from "../app/location";
 import { sectionHash } from "../app/routes";
 import { useOpenShortcuts } from "../app/shortcuts";
 import { actingName, useActing, useAllowed, useConfirmer } from "../board/acting";
 import { actOff } from "../board/labels";
-import { useTranslate, type Translate } from "../i18n";
+import { useTranslate } from "../i18n";
 import { fill, slot } from "../i18n/fill";
 import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { focusIsLost } from "../ui/focus";
 import { Icon } from "../ui/Icon";
+import { cleanId, pastedValue, stepId } from "../ui/idText";
 import { hasModifier, isTextField, letterOf } from "../ui/keys";
+import { notify, refusalOf } from "../ui/notify";
 import { ErrorPanel, Skeleton } from "../ui/states";
 import { useFocusLater } from "../ui/useFocusLater";
 import { useNow } from "../ui/useNow";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
 import { useRetryFocus } from "../ui/useRetryFocus";
-import { confirmedLine, DECISION_KEYS, isStaged, stagedAnnouncement, type DecisionKind } from "./decisions";
+import { confirmCommand, DECISION_KEYS, isStaged, stagedSaid, type DecisionKind } from "./decisions";
 import { matchesFilter } from "./filter";
 import { severityRank } from "./labels";
 import { queueOrder } from "./order";
@@ -37,13 +40,16 @@ const DecisionDialog = lazy(() => import("./DecisionDialog").then((module) => ({
 /** The Confirm dialog, a hub's alone, so a local page never loads its chunk. */
 const ConfirmDialog = lazy(() => import("./ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 
+/**
+ * The fast dialog, stage then confirm, then the next item (docs/features/inbox-fast-confirm.md): a chunk
+ * of its own, loaded on its first opening by Shift+A, Shift+R or a Shift+click on Accept or Reject.
+ */
+const FastDecision = lazy(() => import("./FastDecision").then((module) => ({ default: module.FastDecision })));
+
 /** A routed proposal the inbox no longer lists, shown to read: a chunk of its own, loaded only for such a route. */
 const ClosedProposal = lazy(() => import("./ClosedProposal").then((module) => ({ default: module.ClosedProposal })));
 
 const LETTERS = new Map<string, DecisionKind>(DECISION_KEYS.map(([kind, key]) => [key, kind]));
-
-/** A line the view shows after a write, worded in the language shown when it renders. */
-type Said = (t: Translate) => string;
 
 /**
  * The open decision dialog: the proposal's review document as it was when opened, so a re-read
@@ -53,6 +59,15 @@ interface OpenDecision {
   id: string;
   proposal: Proposal;
   kind: DecisionKind;
+}
+
+/** The open fast dialog: the item and its review as opened, the act, the list's IDs as shown at the click, the `[team]` row confirming (null: stage only). */
+interface OpenFast {
+  id: string;
+  proposal: Proposal;
+  act: FastAct;
+  order: readonly string[];
+  team: Team | null;
 }
 
 /**
@@ -134,7 +149,7 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
   const openDecision = useRef<OpenDecision | null>(null);
   /** A decision is on its way to the daemon: nothing opens or closes a dialog until it answers. */
   const deciding = useRef(false);
-  /** The view is on screen. A reply after the owner left (browser Back) is only spoken. */
+  /** The view is on screen. A refusal after the owner left (browser Back) is a toast naming the project. */
   const mounted = useRef(false);
   /** Retry was pressed on the inbox's error panel; the answer takes away the Retry that had focus. */
   const retried = useRef(false);
@@ -142,9 +157,8 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
   const [dialog, setDialog] = useState<OpenDecision | null>(null);
   /** The open Confirm dialog: its proposal and the `[team]` row it opened under. */
   const [confirming, setConfirming] = useState<{ id: string; team: Team } | null>(null);
-  const [result, setResult] = useState<Said | null>(null);
-  /** The daemon's words refusing the last unstage, by proposal. */
-  const [unstageRefusal, setUnstageRefusal] = useState<{ id: string; message: string } | null>(null);
+  /** The open fast dialog (docs/features/inbox-fast-confirm.md). */
+  const [fast, setFast] = useState<OpenFast | null>(null);
 
   const ordered = inbox.data === undefined ? [] : queueOrder(inbox.data.proposals);
   const visible = ordered.filter((proposal) => matchesFilter(proposal, query));
@@ -214,15 +228,17 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
    * from it, and the `updated_at` a stage is sent against); nothing while a dialog is open or a
    * stage pending. A drift item opens none: decided on a terminal only, it is never staged
    * (`docs/features/drift-queue.md` "Review, inbox, round, stage"); its key only says so. Nor does a
-   * decision that stages where a hub's `allowed` omits `stage`: its key says that too.
+   * decision that stages where a hub's `allowed` omits `stage`: its key says that too. With `quick`,
+   * Accept and Reject open the fast dialog on the item instead, the list's IDs as shown now
+   * (docs/features/inbox-fast-confirm.md "Description and interactions", Opening).
    */
-  function openDialog(kind: DecisionKind) {
+  function openDialog(kind: DecisionKind, quick = false) {
     if (selected === null && closedId !== null) {
       // Nothing selected: a proposal out of the inbox is there to read, with nothing to decide.
       announce(t("inbox.closed.noDecision", { id: closedId }));
       return;
     }
-    if (selected === null || reviewed === null || reviewed.updated_at === null || openDecision.current !== null || confirming !== null || deciding.current || decide.isPending) {
+    if (selected === null || reviewed === null || reviewed.updated_at === null || openDecision.current !== null || confirming !== null || fast !== null || deciding.current || decide.isPending) {
       return;
     }
     if (reviewed.drift !== null) {
@@ -234,7 +250,30 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
       return;
     }
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (quick && (kind === "accept" || kind === "reject")) {
+      setFast({ id: selected.id, proposal: reviewed, act: kind, order: visible.map((proposal) => proposal.id), team: confirmer });
+      return;
+    }
     showDialog({ id: selected.id, proposal: reviewed, kind });
+  }
+
+  /** The list's place for focus: its selected item, else the heading. */
+  function listFocus(): HTMLElement | null {
+    return queue.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') ?? heading.current;
+  }
+
+  /**
+   * The fast dialog closes: a confirmed item it still names leaves the route (a routed ID out of the
+   * inbox would show it closed); focus goes to the list when none was left, else back to what opened
+   * the dialog where it still stands on the item now selected, else to the list.
+   */
+  function closeFast(gone: string | null, end: boolean) {
+    setFast(null);
+    if (gone !== null) {
+      replaceHash(sectionHash(project, "inbox"));
+    }
+    const back = returnFocus.current;
+    focusLater(() => (!end && gone === null && back?.isConnected === true && back.getAttribute("role") !== "option" ? back : listFocus()));
   }
 
   function closeDialog() {
@@ -264,9 +303,11 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
   /**
    * Stages the owner's choice once, against the `updated_at` the dialog shows. Only the call is
    * guarded: what follows a success runs outside the catch, so it can never be shown as a refusal.
-   * The proposal stays in the queue. Resolves to the refusal for the dialog to show (a 409 too: the
-   * inbox and the proposal are read again, and the dialog shows a changed proposal as changed), or
-   * null when the dialog is closed (or gone with the view).
+   * The proposal stays in the queue, its staged choice in place: the outcome is listed, never a line
+   * above the queue (docs/features/ui-notifications.md "Description and interactions", 6, row 2).
+   * Resolves to the refusal for the dialog to show (a 409 too: the inbox and the proposal are read
+   * again, and the dialog shows a changed proposal as changed), or null when the dialog is closed
+   * (or gone with the view).
    */
   async function submitStage(id: string, stage: StageChoice, updatedAt: string): Promise<string | null> {
     deciding.current = true;
@@ -278,31 +319,41 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
       return refused(id, apiErrorOf(error));
     }
     deciding.current = false;
-    const said: Said = (shown) => stagedAnnouncement(id, stage.decision, review, shown);
-    announce(said(t));
+    notify({
+      project,
+      words: [stagedSaid(id, stage.decision, review)],
+      tone: "success",
+      toast: false,
+      command: confirmCommand(stage.decision, id),
+      link: sectionHash(project, "inbox", id),
+    });
     if (!mounted.current) {
       return null;
     }
-    setUnstageRefusal(null);
-    setResult(() => said);
     if (closeOwnDialog(id)) {
       focusAfterStage(id);
     }
     return null;
   }
 
-  /** A refusal stays in the dialog, or is spoken when the view is gone. */
+  /** A refusal stays in the dialog, listed; when the view is gone, a toast naming the project. */
   function refused(id: string, refusal: ApiError): string | null {
-    if (!mounted.current) {
-      announce(t("inbox.stageRefusedSaid", { id, message: refusal.message }), "assertive");
-      return null;
-    }
-    return refusal.message;
+    const gone = !mounted.current;
+    notify({
+      project,
+      ...refusalOf(refusal, [{ key: "inbox.stageRefusedSaid", values: { id, message: refusal.message } }]),
+      tone: "error",
+      toast: gone,
+      // In the dialog its alert says it.
+      silent: !gone,
+      link: sectionHash(project, "inbox", id),
+    });
+    return gone ? null : refusal.message;
   }
 
   /** Opens the Confirm dialog on `id`, nothing while another dialog is open or a stage is on its way. */
   function openConfirm(id: string) {
-    if (confirmer === null || confirming !== null || openDecision.current !== null || deciding.current || decide.isPending) {
+    if (confirmer === null || confirming !== null || fast !== null || openDecision.current !== null || deciding.current || decide.isPending) {
       return;
     }
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -317,25 +368,26 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
   }
 
   /**
-   * The daemon's answer, spoken and shown; the item has left the queue, so the route drops its ID (a
-   * routed ID out of the inbox would show it closed) and focus goes to the item now selected.
+   * The daemon's answer, which the dialog has told
+   * (docs/features/ui-notifications.md "Description and interactions", 6, row 1); the item has left the
+   * queue, so the route drops its ID (a routed ID out of the inbox would show it closed) and focus goes
+   * to the item now selected.
    */
-  function confirmed(id: string, answered: Proposal) {
-    const said: Said = (shown) => confirmedLine(id, answered, shown);
-    announce(said(t));
+  function confirmed() {
     if (!mounted.current) {
       return;
     }
     replaceHash(sectionHash(project, "inbox"));
-    setUnstageRefusal(null);
-    setResult(() => said);
     setConfirming(null);
     focusLater(() => queue.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') ?? heading.current);
   }
 
-  /** Drops the selected proposal's staged choice: one call; a refusal shows on the card in the daemon's words. */
+  /**
+   * Drops the selected proposal's staged choice: one call; the choice goes from the card, listed; a
+   * refusal is an error toast in the daemon's words, the choice still in place.
+   */
   async function unstage(id: string) {
-    if (deciding.current || openDecision.current !== null || confirming !== null) {
+    if (deciding.current || openDecision.current !== null || confirming !== null || fast !== null) {
       return;
     }
     deciding.current = true;
@@ -344,33 +396,29 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
     } catch (error) {
       deciding.current = false;
       const refusal = apiErrorOf(error);
-      announce(t("inbox.unstageRefusedSaid", { id, message: refusal.message }), "assertive");
-      if (mounted.current) {
-        setUnstageRefusal({ id, message: refusal.message });
-      }
+      notify({ project, ...refusalOf(refusal, [{ key: "inbox.unstageRefusedSaid", values: { id, message: refusal.message } }]), tone: "error", toast: true, link: sectionHash(project, "inbox", id) });
       return;
     }
     deciding.current = false;
-    const said: Said = (shown) => shown("inbox.unstagedSaid", { id });
-    announce(said(t));
+    notify({ project, words: [{ key: "inbox.unstagedSaid", values: { id } }], tone: "success", toast: false, link: sectionHash(project, "inbox", id) });
     if (!mounted.current) {
       return;
     }
-    setUnstageRefusal(null);
-    setResult(() => said);
     // The Unstage button that had focus is gone with the staged choice.
     focusLater(() => itemElement(id));
   }
 
   function onQueueKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (dialog !== null || confirming !== null || decide.isPending || hasModifier(event) || isTextField(event.target)) {
+    if (dialog !== null || confirming !== null || fast !== null || decide.isPending || hasModifier(event) || isTextField(event.target)) {
       return;
     }
     const inList = event.target instanceof Element && event.target.closest('[role="listbox"]') !== null;
     const letter = letterOf(event);
-    const kind = letter === null ? undefined : LETTERS.get(letter);
-    if (kind !== undefined) {
-      openDialog(kind);
+    // A decision's letter in either case: Caps Lock gives `A` with no Shift, today's dialog; Shift with
+    // Accept's or Reject's opens the fast one (docs/features/inbox-fast-confirm.md "Description and interactions").
+    const kind = letter === null ? undefined : LETTERS.get(letter.toLowerCase());
+    if (kind !== undefined && (!event.shiftKey || kind === "accept" || kind === "reject")) {
+      openDialog(kind, event.shiftKey);
     } else if (letter === "j" || (inList && event.key === "ArrowDown")) {
       move(1);
     } else if (letter === "k" || (inList && event.key === "ArrowUp")) {
@@ -460,6 +508,26 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
             onChange={(event) => {
               setQuery(event.target.value);
             }}
+            onPaste={(event) => {
+              // A pasted ID lands clean (docs/features/ui-ergonomics.md "Description and interactions", 5).
+              const next = pastedValue(event.currentTarget, event.clipboardData.getData("text"));
+              if (next !== null) {
+                event.preventDefault();
+                setQuery(next);
+              }
+            }}
+            onKeyDown={(event) => {
+              // Up and Down step an ID's number, the list filtering to it; the selection stays where it is.
+              if ((event.key !== "ArrowUp" && event.key !== "ArrowDown") || hasModifier(event) || event.shiftKey || event.nativeEvent.isComposing) {
+                return;
+              }
+              const id = cleanId(query);
+              const next = id === null ? null : stepId(id, event.key === "ArrowUp" ? 1 : -1);
+              if (next !== null) {
+                event.preventDefault();
+                setQuery(next);
+              }
+            }}
           />
           {unknown}
           {inbox.data.notes.length > 0 && (
@@ -512,7 +580,6 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
             now={now}
             deciding={decide.isPending}
             canStage={canStage}
-            unstageRefusal={unstageRefusal !== null && unstageRefusal.id === selected.id ? unstageRefusal.message : null}
             onDecide={openDialog}
             onUnstage={() => {
               void unstage(selected.id);
@@ -542,8 +609,6 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
         </h1>
         <p className="view-about">{t("inbox.about")}</p>
       </header>
-      {/* A visible copy; screen readers hear it through the page's live region (useAnnounce). */}
-      {result !== null && <p className="decision-result">{result(t)}</p>}
       {body}
       {dialog !== null && (
         <Suspense fallback={null}>
@@ -557,6 +622,22 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
           />
         </Suspense>
       )}
+      {fast !== null && (
+        <Suspense fallback={null}>
+          <FastDecision
+            project={project}
+            act={fast.act}
+            id={fast.id}
+            opened={fast.proposal}
+            order={fast.order}
+            team={fast.team}
+            onShow={(id) => {
+              replaceHash(sectionHash(project, "inbox", id));
+            }}
+            onClose={closeFast}
+          />
+        </Suspense>
+      )}
       {confirming !== null && (
         <Suspense fallback={null}>
           <ConfirmDialog
@@ -565,9 +646,7 @@ export function InboxView({ project, selectedId }: { project: string; selectedId
             id={confirming.id}
             team={confirming.team}
             onClose={closeConfirm}
-            onConfirmed={(answered) => {
-              confirmed(confirming.id, answered);
-            }}
+            onConfirmed={confirmed}
           />
         </Suspense>
       )}

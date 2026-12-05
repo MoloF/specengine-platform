@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ClientError } from "../api/client";
 import type { ShownLinks } from "../api/types";
@@ -259,9 +259,16 @@ describe("served text stays as served (LS-4)", () => {
     // A known word is the catalog's, untagged.
     expect(servedIn(document.querySelector(".queue-list .badge-label"))).toEqual([null, ru.inbox.severity.normal]);
     fireEvent.click(await screen.findByRole("button", { name: ruT("inbox.staged.unstage", { id: "PR-0004" }) }));
-    const refusal = await screen.findByText(ru.inbox.staged.refused);
+    // The refusal is an error toast (docs/features/ui-notifications.md "Description and interactions", 6, row 3): its words
+    // the catalog's, the daemon's verbatim in its Details under lang=en.
+    const toast = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-toast-region] .toast-error");
+      expect(found?.querySelector(".toast-words")?.textContent).toBe(ruT("inbox.unstageRefusedSaid", { id: "PR-0004", message }));
+      return found;
+    });
+    fireEvent.click(within(toast ?? document.body).getByRole("button", { name: ru.notifications.details }));
     // M6: the refusal's lang dropped.
-    expect(servedIn(refusal.closest(".refusal")?.querySelector(".verbatim"))).toEqual(["en", message]);
+    expect(servedIn(toast?.querySelector(".notice-daemon li"))).toEqual(["en", message]);
   });
 
   it("Board: the daemon's notes byte for byte under lang=en", async () => {

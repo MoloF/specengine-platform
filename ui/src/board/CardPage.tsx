@@ -6,10 +6,10 @@ import { replaceHash } from "../app/location";
 import { cardPageHash, sectionHash } from "../app/routes";
 import { useOpenShortcuts } from "../app/shortcuts";
 import { useTranslate } from "../i18n";
-import { useAnnounce } from "../ui/announcer";
 import { buttonClasses } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { hasModifier, isTextField } from "../ui/keys";
+import { notify, refusalOf, toneOf, type Said as Words } from "../ui/notify";
 import { useFocusLater } from "../ui/useFocusLater";
 import { actingName, useActing, useAllowed } from "./acting";
 import { CardActDialog, moveChoicesOf, type BoardChoice, type OpenDialog, type Said } from "./CardActs";
@@ -20,23 +20,18 @@ import { openRows, reorderOf } from "./filter";
 import { columnTitle, rowMark } from "./labels";
 import { MoveMenu } from "./MoveMenu";
 
-/** A refused move: the daemon's reason; `count` a new alert for each. */
-interface Refusal {
-  message: string;
-  count: number;
-}
-
 /**
  * A card's page (`#/<p>/board/<C>/page`, `ui/README.md` "Screen rules", Shell): no columns, the work
  * item the modal shows (CardPanel.tsx `CardView`), its title the one `h1`, "Open on the board" on the
  * breadcrumb line. It reads what the board reads, the list (for the flows and the mark) and the
  * card, so a reload keeps it; the work item reads the card's children itself; the nav marks Board. A link to another card goes to that card's page, replacing this one.
- * Nothing here judges a column: the moves are the card's `allowed`, the daemon answers.
+ * Nothing here judges a column: the moves are the card's `allowed`, the daemon answers. Its writes'
+ * outcomes show in the card itself, so they are listed only; the daemon's notes and a refusal outside
+ * a dialog are toasts (docs/features/ui-notifications.md "Description and interactions", 6, rows 9 to 12).
  */
 export function CardPage({ project, id }: { project: string; id: string }) {
   const t = useTranslate();
   const titleId = useId();
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const openShortcuts = useOpenShortcuts();
   const cards = useCards(project);
@@ -49,11 +44,8 @@ export function CardPage({ project, id }: { project: string; id: string }) {
   const [acting] = useActing();
   const [menu, setMenu] = useState<{ anchor: DOMRect; trigger: HTMLElement } | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const [writeNotes, setWriteNotes] = useState<readonly string[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const moving = useRef(false);
-  const refusals = useRef(0);
 
   const list = cards.data;
   const all = useMemo(() => list?.cards ?? [], [list]);
@@ -92,19 +84,21 @@ export function CardPage({ project, id }: { project: string; id: string }) {
     setMenu(null);
   }
 
-  async function move(target: Pick<CardRow, "id" | "revision" | "flow" | "column">, asked: Omit<CardMoveBody, "revision" | "as">, spoken: string | null) {
+  /** A write's outcome: listed, the card shows it; its notes a toast, in Details. */
+  function tell(answer: CardWrite, words: Words) {
+    notify({ project, words: [words], tone: toneOf({ refused: false, notes: answer.notes }), toast: answer.notes.length > 0, daemon: answer.notes, link: cardPageHash(project, id) });
+  }
+
+  async function move(target: Pick<CardRow, "id" | "revision" | "flow" | "column">, asked: Omit<CardMoveBody, "revision" | "as">, spoken: Words | null) {
     if (moving.current) {
       return;
     }
     moving.current = true;
-    setRefusal(null);
     try {
       const answer = await write.mutateAsync({ write: "move", id: target.id, body: { ...asked, revision: target.revision, as: actingName(acting) } });
-      setWriteNotes(answer.notes);
-      announce(spoken ?? t("board.said.moved", { id: target.id, column: columnTitle(flowOf(answer.flow ?? target.flow), answer.column ?? target.column) }));
+      tell(answer, spoken ?? { key: "board.said.moved", values: { id: target.id, column: columnTitle(flowOf(answer.flow ?? target.flow), answer.column ?? target.column) } });
     } catch (error) {
-      refusals.current += 1;
-      setRefusal({ message: apiErrorOf(error).message, count: refusals.current });
+      notify({ project, ...refusalOf(apiErrorOf(error), [{ key: "board.view.refused" }]), tone: "error", toast: true, link: cardPageHash(project, id) });
     } finally {
       moving.current = false;
     }
@@ -155,10 +149,8 @@ export function CardPage({ project, id }: { project: string; id: string }) {
   }
 
   function written(answer: CardWrite, said: Said) {
-    setRefusal(null);
-    setWriteNotes(answer.notes);
     closeDialog();
-    announce(said(answer.id ?? t("board.said.theCard")));
+    tell(answer, said(answer.id ?? { key: "board.said.theCard" }));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -185,32 +177,7 @@ export function CardPage({ project, id }: { project: string; id: string }) {
             <span>{t("board.page.openOnBoard")}</span>
           </a>
         }
-        notices={
-          <>
-            {refusal !== null && (
-              <div key={refusal.count} className="refusal" role="alert">
-                <p className="refusal-title">
-                  <Icon name="alert" />
-                  <span>{t("board.view.refused")}</span>
-                </p>
-                <p className="verbatim" lang="en">
-                  {refusal.message}
-                </p>
-              </div>
-            )}
-            <div role="status">
-              {writeNotes.length > 0 && (
-                <ul className="note-list" aria-label={t("board.view.writeNotes")}>
-                  {writeNotes.map((note, index) => (
-                    <li key={`${String(index)}-${note}`} className="verbatim-note" lang="en">
-                      {note}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </>
-        }
+        notices={null}
         project={project}
         id={id}
         query={query}
@@ -243,16 +210,15 @@ export function CardPage({ project, id }: { project: string; id: string }) {
           flows={list?.flows ?? []}
           current={{ row: (other) => all.find((candidate) => candidate.id === other), card: currentCard }}
           clearOn={row === undefined ? null : (rowMark(row)?.on ?? null)}
-          t={t}
           onClose={closeDialog}
           onActingLine={() => undefined}
           onWritten={(answer, said) => {
             written(answer, said);
           }}
-          onRaised={(said) => {
-            setRefusal(null);
+          onRaised={(said, stored) => {
             closeDialog();
-            announce(said);
+            // An item stored: a toast linking it; a split's subtasks show on this page, listed only.
+            notify({ project, words: [said], tone: "success", toast: stored !== null, link: stored === null ? cardPageHash(project, id) : sectionHash(project, "inbox", stored) });
           }}
         />
       )}

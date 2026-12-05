@@ -364,6 +364,12 @@
   --modal-width-s: 37.5rem;
   --modal-width-m: 50rem;
   --modal-width-xl: 75rem;
+  /* Every dialog's one frame but the palette's (docs/features/ui-ergonomics.md "Data"): its height, the viewport less 2rem at most. */
+  --modal-height: 60rem;
+  /* The Board's columns (docs/features/ui-ergonomics.md "Data"): a collapsed one's width, and an open
+     one's track as `.board-grid` repeats it, for a grid that holds both. */
+  --board-column-collapsed: 3rem;
+  --board-column-open: minmax(14rem, 1fr);
 
   /* Motion and layers. */
   --duration-fast: 120ms;
@@ -371,6 +377,9 @@
   --duration-slow: 400ms;
   --z-header: 10;
   --z-dialog: 100;
+  /* The toasts over every dialog (docs/features/ui-notifications.md "Data"), and their width beside the page's edge. */
+  --z-toast: 110;
+  --toast-width: min(24rem, 100vw - 2 * var(--space-200));
 }
 
 /* The viewer's choice (src/app/theme.ts): with none, the system's scheme. */

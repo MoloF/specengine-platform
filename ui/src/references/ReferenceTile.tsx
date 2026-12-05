@@ -44,11 +44,13 @@ function ImageDialog({ title, src, facts, drawn, onClose }: { title: string; src
   const t = useTranslate();
   return (
     <Dialog title={<bdi>{title}</bdi>} onClose={onClose} closeOnScrim className="reference-dialog">
-      {drawn ? (
-        <img className="reference-full" src={src} alt={title} />
-      ) : (
-        <p className="dialog-text reference-too-large">{facts.length === 0 ? t("references.tooLarge") : t("references.tooLargeFacts", { facts: facts.join(", ") })}</p>
-      )}
+      <div className="dialog-body">
+        {drawn ? (
+          <img className="reference-full" src={src} alt={title} />
+        ) : (
+          <p className="dialog-text reference-too-large">{facts.length === 0 ? t("references.tooLarge") : t("references.tooLargeFacts", { facts: facts.join(", ") })}</p>
+        )}
+      </div>
       <div className="dialog-actions">
         <a className="button" href={src} download>
           {t("references.download")}

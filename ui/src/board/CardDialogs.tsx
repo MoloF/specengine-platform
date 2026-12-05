@@ -20,10 +20,12 @@ import type {
   Workspace,
   WorkspaceDocument,
 } from "../api/types";
+import { sectionHash } from "../app/routes";
 import { Dialog } from "../ui/Dialog";
 import { Disclosure } from "../ui/Disclosure";
 import { focusIsLost } from "../ui/focus";
 import { Icon } from "../ui/Icon";
+import { listRefusal } from "../ui/notify";
 import { Refusal } from "../ui/Refusal";
 import { shownSlot } from "../ui/text";
 import { actingName, handOffReviewer, isActingLine, useActing, useHubLogin, useTeamRow } from "./acting";
@@ -58,6 +60,8 @@ export interface WriteHandlers {
  * A write sent from a dialog: null once done (the caller closes it), else the words to show, the
  * daemon's own; on a route behind a hub's step-up (`stepUp`: Accept, Clear) the refusal itself, which
  * WriteDialog reads for the door's 401 (docs/features/door-step-up.md "Description and interactions").
+ * A refusal stays in the dialog, which says it; the list keeps it, a door's 401 by its step-up words
+ * (docs/features/ui-notifications.md "Description and interactions", 7).
  */
 function useSend(project: string, { onDone, onActingLine }: WriteHandlers, stepUp = false): (request: CardWriteRequest) => Promise<string | ApiError | null> {
   const write = useCardWrite(project);
@@ -70,6 +74,8 @@ function useSend(project: string, { onDone, onActingLine }: WriteHandlers, stepU
       if (isActingLine(answer)) {
         onActingLine?.(answer.message);
       }
+      const card = "id" in request ? request.id : null;
+      listRefusal(project, answer, [card === null ? { key: "board.view.refused" } : { key: "notifications.refusedOn", values: { id: card } }], card === null ? null : sectionHash(project, "board", card));
       return stepUp ? answer : answer.message;
     }
   };
@@ -345,6 +351,8 @@ export function WriteDialog({
 }) {
   const t = useTranslate();
   const form = useRef<HTMLFormElement>(null);
+  /** The form's ID: its submit stands in the action row, outside the scrolling body, and names it. */
+  const formId = useId();
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | ApiError | null>(null);
@@ -417,55 +425,58 @@ export function WriteDialog({
 
   return (
     <Dialog title={title} onClose={cancel} className={className === undefined ? "decision-dialog card-dialog" : `decision-dialog card-dialog ${className}`}>
-      {changed && (
-        // A new alert for each revision, so a second one is spoken too.
-        <div key={shown} className="notice" role="alert">
-          <p className="notice-title">
-            <Icon name="alert" />
-            <span>{t("board.dialog.changed")}</span>
-          </p>
-          <p>{t("board.dialog.changedText")}</p>
-        </div>
-      )}
-      <form
-        ref={form}
-        className="card-form"
-        noValidate
-        aria-busy={pending}
-        onSubmit={(event) => {
-          void submit(event);
-        }}
-      >
-        <Pending value={pending}>{children}</Pending>
-        {problem !== null && (
-          <p className="field-error" role="alert">
-            {problem}
-          </p>
-        )}
-        {typeof refusal === "string" && (
-          <div className="refusal" role="alert">
-            <p className="refusal-title">
+      <div className="dialog-body">
+        {changed && (
+          // A new alert for each revision, so a second one is spoken too.
+          <div key={shown} className="notice" role="alert">
+            <p className="notice-title">
               <Icon name="alert" />
-              <span>{t("board.view.refused")}</span>
+              <span>{t("board.dialog.changed")}</span>
             </p>
-            <p className="verbatim" lang="en">
-              {refusal}
-            </p>
+            <p>{t("board.dialog.changedText")}</p>
           </div>
         )}
-        {/* Static, never a chunk fetched as the refusal comes: status 0 is an origin that did not answer. */}
-        {refusal !== null && typeof refusal !== "string" && <Refusal error={refusal} heading={t("board.view.refused")} />}
-        <div className="dialog-actions">
-          {action !== null && (
-            <button type="submit" className={danger ? "button button-danger" : primary ? "button button-primary" : "button"} aria-disabled={pending} disabled={!canSubmit}>
-              {pending ? sending : action}
-            </button>
+        <form
+          ref={form}
+          id={formId}
+          className="card-form"
+          noValidate
+          aria-busy={pending}
+          onSubmit={(event) => {
+            void submit(event);
+          }}
+        >
+          <Pending value={pending}>{children}</Pending>
+          {problem !== null && (
+            <p className="field-error" role="alert">
+              {problem}
+            </p>
           )}
-          <button ref={dismissButton} type="button" className="button" aria-disabled={pending} onClick={cancel}>
-            {dismiss ?? t("board.dialog.cancel")}
+          {typeof refusal === "string" && (
+            <div className="refusal" role="alert">
+              <p className="refusal-title">
+                <Icon name="alert" />
+                <span>{t("board.view.refused")}</span>
+              </p>
+              <p className="verbatim" lang="en">
+                {refusal}
+              </p>
+            </div>
+          )}
+          {/* Static, never a chunk fetched as the refusal comes: status 0 is an origin that did not answer. */}
+          {refusal !== null && typeof refusal !== "string" && <Refusal error={refusal} heading={t("board.view.refused")} />}
+        </form>
+      </div>
+      <div className="dialog-actions">
+        {action !== null && (
+          <button type="submit" form={formId} className={danger ? "button button-danger" : primary ? "button button-primary" : "button"} aria-disabled={pending} disabled={!canSubmit}>
+            {pending ? sending : action}
           </button>
-        </div>
-      </form>
+        )}
+        <button ref={dismissButton} type="button" className="button" aria-disabled={pending} onClick={cancel}>
+          {dismiss ?? t("board.dialog.cancel")}
+        </button>
+      </div>
     </Dialog>
   );
 }
@@ -1261,7 +1272,12 @@ export type RaisePost<B> = (body: B) => Promise<IntakeDocument>;
  * One raise and its last outcome, sent through `post`. `send` posts the body, naming the hits the
  * outcome says, and keeps what came back; a refusal naming `--as` goes to the acting name's field too.
  */
-export function useRaiseWith<B extends { distinct_from?: string[] | null }>(post: RaisePost<B>, onActingLine?: (line: string) => void): { outcome: RaiseOutcome; send: (body: B) => Promise<Raised> } {
+export function useRaiseWith<B extends { distinct_from?: string[] | null }>(
+  post: RaisePost<B>,
+  onActingLine?: (line: string) => void,
+  /** Whose list a refusal joins, and what it was raised on. */
+  listed?: { project: string; on: string },
+): { outcome: RaiseOutcome; send: (body: B) => Promise<Raised> } {
   const [outcome, setOutcome] = useState<RaiseOutcome>(NOTHING_RAISED);
   async function send(body: B): Promise<Raised> {
     const named = nextNamed(outcome);
@@ -1277,6 +1293,9 @@ export function useRaiseWith<B extends { distinct_from?: string[] | null }>(post
       if (isActingLine(failure)) {
         onActingLine?.(failure.message);
       }
+      if (listed !== undefined) {
+        listRefusal(listed.project, failure, [{ key: "notifications.refusedOn", values: { id: listed.on } }]);
+      }
       setOutcome({ state: "failed", sent: named });
       return { refusal: failure.message };
     }
@@ -1287,7 +1306,7 @@ export function useRaiseWith<B extends { distinct_from?: string[] | null }>(post
 /** The raise of one card, through its door unless `post` names another. */
 export function useRaise(project: string, id: string, onActingLine?: (line: string) => void, post?: RaisePost<CardRaiseBody>): { outcome: RaiseOutcome; send: (body: CardRaiseBody) => Promise<Raised> } {
   const raise = useCardRaise(project);
-  return useRaiseWith(post ?? ((body) => raise.mutateAsync({ id, body })), onActingLine);
+  return useRaiseWith(post ?? ((body) => raise.mutateAsync({ id, body })), onActingLine, { project, on: id });
 }
 
 /** Why a form cannot be sent: a text left blank, or no target chosen; null when it can. */
@@ -1467,6 +1486,7 @@ export function ReturnDialog({
       if (isActingLine(refusal)) {
         onActingLine?.(refusal.message);
       }
+      listRefusal(project, refusal, [{ key: "notifications.refusedOn", values: { id: card.id } }], sectionHash(project, "board", card.id));
       return refusal.message;
     }
     if (!asking) {
@@ -1655,7 +1675,9 @@ export function ClearGroupDialog({ project, group, cards, onClose, onDone }: { p
       onDone(await clear.mutateAsync({ group, reason: reason.trim(), as, ...(login === null ? {} : { count: cards }) }));
       return null;
     } catch (error) {
-      return apiErrorOf(error);
+      const answer = apiErrorOf(error);
+      listRefusal(project, answer, [{ key: "notifications.refusedOn", values: { id: group } }]);
+      return answer;
     }
   }
 

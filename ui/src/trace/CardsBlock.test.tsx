@@ -6,6 +6,7 @@ import { ACTING_KEY } from "../board/acting";
 import { aCard, aCardWrite, aFlowNode, aFlowView, aNode, aTrace, aTraceCard, aTraceNode } from "../test/builders";
 import { flowClient } from "../test/flowStub";
 import { renderApp } from "../test/render";
+import { toastLink, toastOf } from "../test/toasts";
 import { TREE, treeClient } from "../test/treeStub";
 
 // docs/features/trace-views.md "A node's cards", AC-08 on a stub: the block on the tree's pane and in
@@ -172,7 +173,9 @@ describe("what the block shows", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(client.createCard.mock.calls[0]?.[1]).toMatchObject({ title: "From the panel", target: ["A"] });
-    expect(within(shown).getByRole("link", { name: "Open it on the Board" }).getAttribute("href")).toBe("#/alpha/board/C-0042");
+    // A success toast linking the card, nothing under the block (docs/features/ui-notifications.md "Acceptance criteria", NT8).
+    expect(toastLink(await waitFor(() => toastOf("C-0042 created")))).toBe("#/alpha/board/C-0042");
+    expect(within(shown).queryByRole("link", { name: "Open it on the Board" })).toBeNull();
   });
 });
 
@@ -207,7 +210,12 @@ describe("Clear on the page", () => {
     });
     expect(within(shown).queryByRole("button", { name: /^Clear/ })).toBeNull();
     expect(window.location.hash).toBe("#/alpha/tree/A");
-    expect(within(shown).getByText("the mark clears")).toBeTruthy();
+    // Its notes in a notice toast's Details, none under the block.
+    expect(within(shown).queryByText("the mark clears")).toBeNull();
+    const toast = toastOf("C-0001 is cleared");
+    expect(toast.classList.contains("toast-notice")).toBe(true);
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    expect(within(toast).getByText("the mark clears")).toBeTruthy();
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("C-0001 is cleared");
     // Its button went with its mark: focus lands on the block, never the body.
     await waitFor(() => {

@@ -5,6 +5,8 @@ import type { Proposal, Stage } from "../api/types";
 import { aProposal, entryOf } from "../test/builders";
 import { errorAnswer, FakeEventSource, jsonAnswer, stubEventSource, stubFetch, urlsOf } from "../test/daemonStub";
 import { renderApp } from "../test/render";
+import { enT } from "../test/text";
+import { formatUtc } from "../ui/time";
 
 // AC-13 and AC-14 of docs/features/decision-staging.md over HttpClient, the daemon a stubbed
 // `fetch` and `EventSource`: Accept stages with one POST whose body is exactly the stage plus the
@@ -197,7 +199,7 @@ describe("staging over the daemon (AC-14 of decision-staging)", () => {
     });
   });
 
-  it("a stage made outside this tab: its event reads the inbox and PR-0004 again, and an alert says so", async () => {
+  it("a stage made outside this tab: its event reads the inbox and PR-0004 again, and a warning toast says so", async () => {
     const queue: Queue = { proposal: PR_0004 };
     const { fetchStub } = await openInbox(queue, () => errorAnswer(503, "unused"));
     const before = fetchStub.mock.calls.length;
@@ -205,8 +207,8 @@ describe("staging over the daemon (AC-14 of decision-staging)", () => {
     act(() => {
       stream().emit("proposal.staged", JSON.stringify({ id: "PR-0004", staged: queue.proposal.staged, staged_at: STAGED_AT }), "80");
     });
-    const alert = (await screen.findByText("The staged decision on PR-0004 changed outside this tab")).closest('[role="alert"]');
-    expect(alert?.textContent).toContain(STAGED_AT);
+    const toast = (await screen.findByText("The staged decision on PR-0004 changed outside this tab")).closest("[data-toast-region] .toast-warning");
+    expect(toast?.textContent).toContain(formatUtc(STAGED_AT, enT));
     const staged = await within(screen.getByRole("article")).findByRole("region", { name: "Staged decision" });
     expect(within(staged).getByText("injected")).toBeTruthy();
     await waitFor(() => {

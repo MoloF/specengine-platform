@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [guide]
 owner: owner
-reviewed: 2026-11-24
+reviewed: 2026-12-06
 summarises: [docs/canon/hub.md#identity, docs/canon/hub.md#trust, docs/canon/hub-team.md#team, docs/canon/hub-team.md#acts, docs/canon/hub-confirm.md#rules, docs/canon/hub-mcp.md#tools, docs/canon/hub-ops.md#dumps, docs/canon/hub-ops.md#upgrade, docs/canon/hub-restic.md#the-backend, docs/canon/hub-deploy.md#accounts]
 ---
 
@@ -48,7 +48,7 @@ The hub serves the reads (`get_tree`, `get_node`, `search`, `get_context_bundle`
 
 ### Screen
 
-The same web UI as locally. Each login lands on its department (`[[workspace]] logins`). A staged choice shows Confirm to the people entitled to it. Confirm, a card's Accept and the clears ask for the second factor at the door when the session has only a password.
+The same web UI as locally. Each login lands on its department (`[[workspace]] logins`). A staged choice shows Confirm to the people entitled to it; in the Inbox, Shift+A or Shift+R stages and confirms one item per dialog, then shows the next. Confirm, a card's Accept and the clears ask for the second factor at the door when the session has only a password. What your own act comes to shows top right as a notification when the screen no longer shows it, never pushing the page; the bell in the header lists every act of this tab, refusals too. A refusal inside a dialog stays there, and a confirm whose answer carries notes keeps its dialog open until you close it.
 
 ## Where it lives
 

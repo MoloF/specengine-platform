@@ -916,7 +916,8 @@ fn ac8a_both_descriptions_name_the_range_on_the_wire() {
 /// 0.49.3; since comments (RM-0136, MINOR) 0.50.0; since work-references
 /// (RM-0137, MINOR) 0.51.0; since reference-promotion (RM-0138, MINOR)
 /// 0.52.0; since its image patch (a version-only bump) 0.52.1; since the
-/// CLI's release binaries (a version-only bump) 0.52.2.
+/// CLI's release binaries (a version-only bump) 0.52.2; since the UI slices'
+/// release (RM-0148 to RM-0150, a version-only bump) 0.52.3.
 #[test]
 fn ac8d_the_release_tag_is_the_plugin_version() {
     let scratch = common::Scratch::new("si-tag");
@@ -928,7 +929,7 @@ fn ac8d_the_release_tag_is_the_plugin_version() {
     ];
     let output = alarmed(
         Path::new("/bin/sh"),
-        &[script.as_os_str(), OsStr::new("v0.52.2")],
+        &[script.as_os_str(), OsStr::new("v0.52.3")],
         &env,
     )
     .current_dir(&elsewhere)
@@ -940,13 +941,13 @@ fn ac8d_the_release_tag_is_the_plugin_version() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "0.52.2\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "0.52.3\n");
     let example = read_text(&repository_root(), "scripts/deploy/.env.example");
     assert_eq!(
         example
             .lines()
             .filter(|line| line.starts_with("SPECENGINE_VERSION="))
             .collect::<Vec<_>>(),
-        ["SPECENGINE_VERSION=0.52.2"]
+        ["SPECENGINE_VERSION=0.52.3"]
     );
 }

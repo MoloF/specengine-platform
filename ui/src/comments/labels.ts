@@ -1,5 +1,5 @@
 import type { CommentDocument, CommentOn } from "../api/types";
-import { sectionHash } from "../app/routes";
+import { docPageHash, sectionHash } from "../app/routes";
 import { byAgent } from "../inbox/labels";
 
 // The daemon's words a comment carries, told apart here alone (docs/features/comments.md "UI",
@@ -32,6 +32,12 @@ export function placeLink(project: string, on: CommentOn): PlaceLink {
     case null:
       return null;
   }
+}
+
+/** The hash of what a comment is under: a card's, a proposal's, a document's page; null for a place this build does not know. */
+export function placeHash(project: string, on: CommentOn): string | null {
+  const link = placeLink(project, on);
+  return link === null ? null : "href" in link ? link.href : docPageHash(project, link.doc);
 }
 
 /** The three items a comment turns into, the daemon's words (`CommentRaiseBody`'s `kind`, docs/features/comments.md "HTTP"). */

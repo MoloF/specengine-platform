@@ -246,7 +246,9 @@ export function Palette({
   const noHits = search.data !== undefined && search.variables === text && search.data.hits.length === 0;
 
   return (
-    <Dialog title={t("palette.title")} onClose={onClose} className="palette" closeOnScrim>
+    // The palette keeps its own layout, the field under the heading, no frame of a form dialog's
+    // (docs/features/ui-ergonomics.md "Description and interactions", 1).
+    <Dialog title={t("palette.title")} onClose={onClose} className="palette" closeOnScrim frame={(heading) => heading}>
       <label className="sr-only" htmlFor={`${base}-input`}>
         {t("palette.inputLabel")}
       </label>

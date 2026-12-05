@@ -5,7 +5,10 @@ import { ClientError } from "../api/client";
 import type { Card, CardList, CardRow, QueueEvent } from "../api/types";
 import { aCard, aCardFlow, aCardList, aCardRow, aCardWrite, aTrace, aTraceCard, aTraceNode, aWorkspace, aWorkspaces } from "../test/builders";
 import { renderApp } from "../test/render";
+import { listed, toastLink, toastOf, toastsShown } from "../test/toasts";
 import { stubClient, type StubClient } from "../test/stubClient";
+import { expectFrame } from "../test/frame";
+import appCss from "../styles/app.css?raw";
 import { Icon, type IconName } from "../ui/Icon";
 import { ACTING_KEY } from "./acting";
 import { COLUMN_SHOWN } from "./filter";
@@ -147,8 +150,10 @@ describe("the column heads' lozenges (DF-5)", () => {
       ["success", "struck", iconPath("taskAccepted")],
       ["neutral", "Not in the flow", iconPath("unknown")],
     ]);
-    // The lozenge comes first, the count after it; the head's name reads both.
-    expect(heads.map((one) => one.firstElementChild?.classList.contains("lozenge"))).toEqual([true, true, true, true, true]);
+    // The lozenge comes first, the count after it; the head's name reads both. A column of the flow
+    // holds its lozenge in its toggle (docs/features/ui-ergonomics.md "Description and interactions", 4).
+    expect(heads.map((one) => (one.firstElementChild?.classList.contains("board-column-toggle") === true ? one.firstElementChild.querySelector(":scope > .lozenge") : one.firstElementChild)?.classList.contains("lozenge"))).toEqual([true, true, true, true, true]);
+    expect(heads.map((one) => one.querySelector(".board-column-toggle") !== null)).toEqual([true, true, true, true, false]);
     expect(head("queued").textContent).toBe("queued, 1 task");
     expect(head("Not in the flow").classList.contains("board-column-title-outside")).toBe(true);
   });
@@ -564,14 +569,19 @@ describe("moving", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("a refusal: the daemon's reason in an alert, the board read again, nothing moved", async () => {
+  it("a refusal: the daemon's reason in an error toast linking the card, the board read again, nothing moved (NT8)", async () => {
     const client = boardClient(LIST);
     const reason = "C-0001 is in todo: the move to `doing` is `desk` or `lead`'s, not `local`'s; nothing changed";
     client.moveCard.mockRejectedValueOnce(new ClientError({ status: 409, message: reason }));
     await open(client);
     fireEvent.click(within(await openMenuOf("C-0001")).getByRole("menuitem", { name: /^Doing/ }));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(reason);
+    const toast = await waitFor(() => toastOf("The daemon did not take it."));
+    expect(toast.classList.contains("toast-error")).toBe(true);
+    expect(toastLink(toast)).toBe("#/alpha/board/C-0001");
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    expect(within(toast).getByRole("list", { name: "The daemon's words" }).textContent).toBe(reason);
+    // Nothing of it over the board (M: keep it inline).
+    expect(document.querySelector(".board-notices .refusal, main [role='alert']")).toBeNull();
     await waitFor(() => {
       expect(client.getCards).toHaveBeenCalledTimes(2);
     });
@@ -902,6 +912,8 @@ describe("the dialogs", () => {
     await open(client);
     fireEvent.click(await screen.findByRole("button", { name: "New task" }));
     const dialog = await screen.findByRole("dialog", { name: "New task" });
+    // A card write is the one frame, its submit in the action row naming the form (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+    expectFrame(dialog);
     type(dialog, "Title", "  A title ");
     type(dialog, "Source", "R-1\n\n R-2 ");
     type(dialog, "Criteria", "One\nTwo");
@@ -1898,7 +1910,7 @@ describe("a board that holds still (BH-1)", () => {
     expect(columnsNow()).toEqual(before);
   });
 
-  it("a 409 and a write's notes stand in .board-notices, after the grid and never before it (M2)", async () => {
+  it("a 409 and a write's notes are toasts outside the board: no column moves, nothing stands in .board-notices (M2; NT8)", async () => {
     const client = boardClient(aCardList(ROWS));
     client.moveCard.mockRejectedValueOnce(new ClientError({ status: 409, message: "C-0001 is in todo: no move to `closed`; nothing changed" }));
     client.moveCard.mockResolvedValueOnce(aCardWrite("C-0002", { column: "doing", notes: ["C-0002: a note on the write"] }));
@@ -1907,20 +1919,21 @@ describe("a board that holds still (BH-1)", () => {
       expect(shown()).toHaveLength(3);
     });
     const before = columnsNow();
+    const notices = document.querySelector(".board-notices")?.children.length;
     fireEvent.click(within(await openMenuOf("C-0001")).getByRole("menuitem", { name: /^Doing/ }));
-    const alert = await screen.findByRole("alert");
-    const notices = document.querySelector(".board-notices");
-    expect(notices?.contains(alert)).toBe(true);
-    expect(grid().compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(grid().contains(alert)).toBe(false);
+    const refused = await waitFor(() => toastOf("The daemon did not take it."));
+    expect(document.querySelector(".board-notices")?.children.length).toBe(notices);
     expect(columnsNow()).toEqual(before);
-    fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(within(refused).getByRole("button", { name: "Dismiss notification" }));
+    expect(toastsShown()).toHaveLength(0);
     fireEvent.click(within(await openMenuOf("C-0002")).getByRole("menuitem", { name: /^Doing/ }));
-    const notes = await screen.findByRole("list", { name: "Notes from the daemon on the last write" });
-    expect(notes.closest('[role="status"]')?.closest(".board-notices")).not.toBeNull();
-    expect(grid().contains(notes)).toBe(false);
+    const noted = await waitFor(() => toastOf("C-0002 moved to Doing"));
+    expect(noted.classList.contains("toast-notice")).toBe(true);
+    fireEvent.click(within(noted).getByRole("button", { name: "Details" }));
+    const notes = within(noted).getByRole("list", { name: "The daemon's words" });
     expect(within(notes).getByText("C-0002: a note on the write").getAttribute("lang")).toBe("en");
+    expect(grid().contains(notes)).toBe(false);
+    expect(document.querySelector(".board-notices")?.children.length).toBe(notices);
   });
 });
 
@@ -2405,3 +2418,428 @@ describe("Show: all tasks, tasks only or subtasks only (board-subtasks)", () => 
     expect(headLabels()).toEqual(heads);
   });
 });
+
+// docs/features/ui-ergonomics.md "Acceptance criteria", UE3, UE4 and UE8, over a stub: harbor-sim's
+// copy desk, Draft, Edit, Proof and Filed, Accept from Proof into Filed.
+const COPY_DESK = aCardFlow({
+  name: "copy",
+  title: "Copy desk",
+  columns: [
+    { id: "draft", title: "Draft" },
+    { id: "edit", title: "Edit" },
+    { id: "proof", title: "Proof" },
+    { id: "filed", title: "Filed" },
+  ],
+  moves: [
+    { from: "draft", to: "edit", by: [] },
+    { from: "edit", to: "proof", by: [] },
+  ],
+  accept: { from: "proof", to: "filed" },
+});
+
+/** A stub of harbor-sim's board over `start`, its moves and accepts written into the rows the next read gives. */
+function deskClient(start: CardRow[]): StubClient {
+  let rows = start.map((row) => ({ ...row, flow: "copy" }));
+  const client = stubClient();
+  client.getProjects.mockResolvedValue([
+    { slug: "alpha", name: "Alpha", root: "/work/alpha", branch: "main" },
+    { slug: "harbor-sim", name: "Harbor sim", root: "/work/harbor-sim", branch: "main" },
+  ]);
+  client.getCards.mockImplementation(() => Promise.resolve(aCardList(rows, { flows: [COPY_DESK] })));
+  client.getCard.mockImplementation((_project, id) => {
+    const row = rows.find((candidate) => candidate.id === id);
+    return Promise.resolve(row === undefined ? { id, reason: `no card ${id}` } : aCard({ id, flow: "copy", column: row.column, title: row.title, reviewer: row.reviewer, revision: row.revision }));
+  });
+  client.moveCard.mockImplementation((_project, id, body) => {
+    rows = rows.map((row) => (row.id === id ? { ...row, column: body.to ?? row.column, revision: "2" } : row));
+    return Promise.resolve(aCardWrite(id, { flow: "copy", column: body.to ?? null }));
+  });
+  client.acceptCard.mockImplementation((_project, id) => {
+    rows = rows.map((row) => (row.id === id ? { ...row, column: "filed", accepted: true, revision: "5" } : row));
+    return Promise.resolve(aCardWrite(id, { flow: "copy", column: "filed" }));
+  });
+  return client;
+}
+
+const DESK_ROWS = [
+  aCardRow({ id: "C-0001", column: "draft", title: "Harbour charts", discipline: "copy", assignee: "Mira Holt" }),
+  aCardRow({ id: "C-0002", column: "draft", title: "Quay signs", discipline: "plates" }),
+  aCardRow({ id: "C-0003", column: "edit", title: "Tide tables", discipline: "copy", assignee: "Ivo Brandt" }),
+  aCardRow({ id: "C-0004", column: "edit", title: "Pier lamps", discipline: "copy", parent: "C-0003" }),
+  aCardRow({ id: "C-0005", column: "proof", title: "Chart legend", discipline: "copy", reviewer: "Ivo Brandt", revision: "4" }),
+];
+
+/** harbor-sim's board drawn: `drawn` tiles, five unless a collapsed column holds some. */
+async function desk(client: StubClient = deskClient(DESK_ROWS), drawn = 5) {
+  await open(client, "#/harbor-sim/board");
+  await waitFor(() => {
+    expect(shown()).toHaveLength(drawn);
+  });
+  return client;
+}
+
+/** The elements `focus` was called on since the spy began, with what it was given. */
+function focusCalls(spy: { mock: { contexts: unknown[]; calls: unknown[][] } }): [Element, unknown][] {
+  return spy.mock.contexts.map((context, index) => [context as Element, spy.mock.calls[index]?.[0]]);
+}
+
+// UE3: closing a card's modal never scrolls the Board.
+describe("a still Board on close (UE3 of ui-ergonomics)", () => {
+  it("a card opened from Proof and accepted into Filed: its tile is not focused on close, the heading is, nothing scrolled into view (M: focus the tile in its new column)", async () => {
+    window.localStorage.setItem(ACTING_KEY, "Ivo Brandt");
+    const client = await desk();
+    card("C-0005").focus();
+    press("Enter");
+    const dialog = await modal("Chart legend");
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Accept" }));
+    const accept = await topDialog();
+    fireEvent.click(within(accept).getByRole("button", { name: "Accept task" }));
+    await onlyModal();
+    await waitFor(() => {
+      expect(card("C-0005").dataset.column).toBe("filed");
+    });
+    expect(client.acceptCard).toHaveBeenCalledTimes(1);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Close/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const heading = screen.getByRole("heading", { level: 1, name: "Board" });
+    expect(document.activeElement).toBe(heading);
+    const calls = focusCalls(focus);
+    expect(calls.filter(([element]) => element instanceof HTMLElement && element.dataset.card === "C-0005")).toEqual([]);
+    expect(calls.some(([element]) => element === heading)).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("a card opened and closed unmoved: its tile takes focus with preventScroll (M: preventScroll dropped)", async () => {
+    await desk();
+    card("C-0003").focus();
+    press("Enter");
+    const dialog = await modal("Tide tables");
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(card("C-0003"));
+    });
+    const onTile = focusCalls(focus).filter(([element]) => element === card("C-0003"));
+    expect(onTile.length).toBeGreaterThan(0);
+    expect(onTile.map(([, options]) => options)).toEqual(onTile.map(() => ({ preventScroll: true })));
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});
+
+// UE4: Board Find, first among the filters.
+describe("Board Find (UE4 of ui-ergonomics)", () => {
+  function find(): HTMLInputElement {
+    return screen.getByLabelText<HTMLInputElement>("Find");
+  }
+
+  function heads(): string[] {
+    return Array.from(document.querySelectorAll<HTMLElement>(".board-head > h2"), (one) => one.dataset.columnHead ?? "");
+  }
+
+  it("stands first among the filters, a search field saying what it matches", async () => {
+    await desk();
+    const tools = Array.from(document.querySelectorAll(".board-tools > .board-tool"));
+    expect(tools[0]?.contains(find())).toBe(true);
+    expect(find().type).toBe("search");
+    expect(find().placeholder).toBe("ID or title");
+  });
+
+  it("draws only the matching tiles for an ID, its other case, its number, a title fragment and a pasted ID; the heads stand; the counts follow", async () => {
+    await desk();
+    const before = heads();
+    for (const typed of ["C-0003", "c-0003", "0003", "TIDE tab"]) {
+      fireEvent.change(find(), { target: { value: typed } });
+      expect([typed, shown()]).toEqual([typed, ["C-0003"]]);
+      expect(heads()).toEqual(before);
+    }
+    expect(head("Edit").textContent).toBe("Edit, 1 task");
+    expect(head("Draft").textContent).toBe("Draft, 0 tasks");
+    fireEvent.change(find(), { target: { value: "" } });
+    // A pasted ID lands clean, the paste's own default prevented.
+    const paste = createEvent.paste(find(), { clipboardData: { getData: () => "C-0003." } });
+    fireEvent(find(), paste);
+    expect(paste.defaultPrevented).toBe(true);
+    expect(find().value).toBe("C-0003");
+    expect(shown()).toEqual(["C-0003"]);
+    // Text that is no ID is the field's own paste.
+    fireEvent.change(find(), { target: { value: "" } });
+    const words = createEvent.paste(find(), { clipboardData: { getData: () => "tide." } });
+    fireEvent(find(), words);
+    expect(words.defaultPrevented).toBe(false);
+  });
+
+  it("holds with Discipline and Assignee; Show Subtasks only hides a matching task; no match says so; Clear filters empties it", async () => {
+    await desk();
+    fireEvent.change(find(), { target: { value: "C-000" } });
+    fireEvent.change(screen.getByLabelText("Discipline"), { target: { value: "copy" } });
+    expect(shown()).toEqual(["C-0001", "C-0003", "C-0004", "C-0005"]);
+    fireEvent.change(screen.getByLabelText("Assignee"), { target: { value: "ivo brandt" } });
+    expect(shown()).toEqual(["C-0003"]);
+    fireEvent.change(screen.getByLabelText("Assignee"), { target: { value: "" } });
+    fireEvent.change(find(), { target: { value: "C-0003" } });
+    fireEvent.change(screen.getByLabelText<HTMLSelectElement>("Show"), { target: { value: "subtasks" } });
+    expect(shown()).toEqual([]);
+    expect(screen.getByText("No task matches the filters.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText<HTMLSelectElement>("Show"), { target: { value: "all" } });
+    fireEvent.change(screen.getByLabelText("Discipline"), { target: { value: "" } });
+    fireEvent.change(find(), { target: { value: "no such card" } });
+    expect(shown()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(find().value).toBe("");
+    expect(shown()).toHaveLength(5);
+  });
+
+  it("keeps its text through a switch to the Inbox and back", async () => {
+    await desk();
+    fireEvent.change(find(), { target: { value: "C-0005" } });
+    window.location.hash = "#/harbor-sim/inbox";
+    await screen.findByRole("heading", { level: 1, name: "Inbox" });
+    window.location.hash = "#/harbor-sim/board";
+    await waitFor(() => {
+      expect(find().value).toBe("C-0005");
+    });
+    await waitFor(() => {
+      expect(shown()).toEqual(["C-0005"]);
+    });
+  });
+
+  it("draws a match past a cell's 200th tile (M: filtered after the cap)", async () => {
+    const rows = Array.from({ length: COLUMN_SHOWN + 30 }, (_, index) => aCardRow({ id: `C-${String(1000 + index)}`, column: "edit", title: `Chart note ${String(index + 1)}` }));
+    await open(deskClient(rows), "#/harbor-sim/board");
+    await waitFor(() => {
+      expect(shown()).toHaveLength(COLUMN_SHOWN);
+    });
+    fireEvent.change(find(), { target: { value: "C-1229" } });
+    expect(shown()).toEqual(["C-1229"]);
+  });
+});
+
+// UE8: collapsible columns, the viewer's per project.
+describe("collapsed columns (UE8 of ui-ergonomics)", () => {
+  const KEY = "specengine.board.columns.harbor-sim";
+
+  function toggle(title: string): HTMLButtonElement {
+    return within(head(title)).getByRole<HTMLButtonElement>("button", { name: title });
+  }
+
+  it("gives each head of the copy flow a toggle named by its title; collapsing Edit hides its tiles in every lane, keeps its lozenge and count, and stores it (M: one key for every project)", async () => {
+    window.localStorage.setItem("specengine.board.columns.alpha", JSON.stringify(["copy/draft"]));
+    await desk();
+    expect(["Draft", "Edit", "Proof", "Filed"].map((title) => toggle(title).getAttribute("aria-expanded"))).toEqual(["true", "true", "true", "true"]);
+    fireEvent.change(screen.getByLabelText("Lanes"), { target: { value: "assignee" } });
+    fireEvent.click(toggle("Edit"));
+    expect(toggle("Edit").getAttribute("aria-expanded")).toBe("false");
+    expect(shown()).toEqual(["C-0001", "C-0002", "C-0005"]);
+    expect(Array.from(document.querySelectorAll<HTMLElement>('section.board-cell[data-cell-column="edit"] [data-card]'))).toEqual([]);
+    expect(head("Edit").querySelector(".lozenge")?.textContent).toBe("Edit");
+    expect(head("Edit").textContent).toBe("Edit, 2 tasks");
+    expect(window.localStorage.getItem(KEY)).toBe('["copy/edit"]');
+    // Another project's choice is neither read nor written.
+    expect(toggle("Draft").getAttribute("aria-expanded")).toBe("true");
+    expect(window.localStorage.getItem("specengine.board.columns.alpha")).toBe('["copy/draft"]');
+    // A remount reads it back.
+    cleanup();
+    await desk(deskClient(DESK_ROWS), 3);
+    expect(toggle("Edit").getAttribute("aria-expanded")).toBe("false");
+    expect(shown()).toEqual(["C-0001", "C-0002", "C-0005"]);
+    fireEvent.click(toggle("Edit"));
+    expect(shown()).toHaveLength(5);
+    expect(window.localStorage.getItem(KEY)).toBe("[]");
+  });
+
+  it("a stale key or a value that is no array collapses nothing more; the stale key is dropped at the next write", async () => {
+    window.localStorage.setItem(KEY, JSON.stringify(["copy/gone", "plates/edit", "copy/edit"]));
+    await desk(deskClient(DESK_ROWS), 3);
+    expect(["Draft", "Edit", "Proof", "Filed"].map((title) => toggle(title).getAttribute("aria-expanded"))).toEqual(["true", "false", "true", "true"]);
+    fireEvent.click(toggle("Proof"));
+    expect(window.localStorage.getItem(KEY)).toBe('["copy/edit","copy/proof"]');
+    cleanup();
+    window.localStorage.setItem(KEY, '{"copy/edit": true}');
+    await desk();
+    expect(["Draft", "Edit", "Proof", "Filed"].map((title) => toggle(title).getAttribute("aria-expanded"))).toEqual(["true", "true", "true", "true"]);
+  });
+
+  it("keeps the choice for the page while storage throws, until unmount", async () => {
+    const refused = () => {
+      throw new Error("refused");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(refused);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(refused);
+    await desk();
+    fireEvent.click(toggle("Edit"));
+    expect(toggle("Edit").getAttribute("aria-expanded")).toBe("false");
+    expect(shown()).toEqual(["C-0001", "C-0002", "C-0005"]);
+    cleanup();
+    await desk();
+    expect(toggle("Edit").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("arrows skip a collapsed column: ArrowRight from a Draft tile lands in Proof (M: arrows into a collapsed column)", async () => {
+    await desk();
+    fireEvent.click(toggle("Edit"));
+    card("C-0001").focus();
+    press("ArrowRight");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(card("C-0005"));
+    });
+    press("ArrowLeft");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(card("C-0001"));
+    });
+  });
+
+  it("a Move from Draft into collapsed Edit sends focus to the heading and says so politely", async () => {
+    const client = await desk();
+    fireEvent.click(toggle("Edit"));
+    fireEvent.click(within(await openMenuOf("C-0001")).getByRole("menuitem", { name: /^Edit/ }));
+    await waitFor(() => {
+      expect(client.moveCard).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Board" }));
+    });
+    expect(spoken()).toBe("C-0001 moved to Edit, which is collapsed.");
+    expect(document.querySelector('[data-card="C-0001"]')).toBeNull();
+    expect(head("Edit").textContent).toBe("Edit, 3 tasks");
+    // No tile shows it: a success toast linking the card (NT9).
+    const toast = toastOf("C-0001 moved to Edit, which is collapsed.");
+    expect(toast.classList.contains("toast-success")).toBe(true);
+    expect(toastLink(toast)).toBe("#/harbor-sim/board/C-0001");
+  });
+
+  it("NT9: a Move-menu move whose tile stays drawn is listed, read, spoken once, with no toast (M: toast every write)", async () => {
+    const client = await desk();
+    const live = document.querySelector('[data-live-region] [aria-live="polite"]');
+    const said: string[] = [];
+    const observer = new MutationObserver(() => {
+      said.push(live?.textContent ?? "");
+    });
+    if (live !== null) {
+      observer.observe(live, { childList: true });
+    }
+    fireEvent.click(within(await openMenuOf("C-0001")).getByRole("menuitem", { name: /^Edit/ }));
+    await waitFor(() => {
+      expect(client.moveCard).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(card("C-0001").dataset.column).toBe("edit");
+    });
+    observer.disconnect();
+    expect(said.filter((text) => text !== "")).toEqual(["C-0001 moved to Edit"]);
+    expect(toastsShown()).toHaveLength(0);
+    expect(listed().map(({ tone, read, words, link }) => ({ tone, read, words, link }))).toEqual([
+      { tone: "success", read: true, words: [{ key: "board.said.moved", values: { id: "C-0001", column: "Edit" } }], link: "#/harbor-sim/board/C-0001" },
+    ]);
+  });
+
+  it("a drop on a collapsed column's cell moves the card there, last", async () => {
+    const client = await desk();
+    fireEvent.click(toggle("Edit"));
+    fireEvent.dragStart(card("C-0002"));
+    dragAt("dragOver", column("Edit"), 10);
+    dragAt("drop", column("Edit"), 10);
+    await waitFor(() => {
+      expect(client.moveCard).toHaveBeenCalledTimes(1);
+    });
+    expect(client.moveCard.mock.calls[0]).toEqual(["harbor-sim", "C-0002", { to: "edit", revision: "1", as: null }]);
+  });
+
+  // Under 36rem the columns stack and the header row, where each toggle stands, is not drawn, so a
+  // stored collapse is not applied there: every cell draws its tiles, the keys and a write into the
+  // column act as on any other, and the choice stays stored for a wider window. jsdom has no media
+  // query: `matchMedia` is stubbed to the narrow answer, app.css's under-36rem rules say what shows.
+  it("under 36rem a stored collapse is not applied: the column's cells draw their tiles, arrows and a move into it act as anywhere, the choice kept (M: the collapse applied under 36rem)", async () => {
+    const changes = new Set<() => void>();
+    let narrowNow = true;
+    Object.defineProperty(window, "matchMedia", {
+      value: (media: string) => ({
+        media,
+        get matches() {
+          return narrowNow && media === "(max-width: 36rem)";
+        },
+        addEventListener: (_type: string, listener: () => void) => {
+          changes.add(listener);
+        },
+        removeEventListener: (_type: string, listener: () => void) => {
+          changes.delete(listener);
+        },
+      }),
+      configurable: true,
+      writable: true,
+    });
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(["copy/edit"]));
+      const client = await desk();
+      const cells = Array.from(document.querySelectorAll<HTMLElement>('section.board-cell[data-cell-column="edit"]'));
+      expect(cells.length).toBeGreaterThan(0);
+      for (const cell of cells) {
+        expect(cell.classList.contains("board-cell-folded")).toBe(false);
+        expect(cell.querySelector(".board-cell-title .lozenge")?.textContent).toBe("Edit");
+      }
+      expect(Array.from(document.querySelectorAll<HTMLElement>('section.board-cell[data-cell-column="edit"] [data-card]'), (tile) => tile.dataset.card)).toEqual(["C-0003", "C-0004"]);
+      expect(document.querySelector(".board-grid")?.classList.contains("board-grid-folded")).toBe(false);
+      // The stored choice is untouched.
+      expect(window.localStorage.getItem(KEY)).toBe('["copy/edit"]');
+      // The arrows go into the column, as into any.
+      card("C-0001").focus();
+      press("ArrowRight");
+      await waitFor(() => {
+        expect(document.activeElement).toBe(card("C-0003"));
+      });
+      // A move into it follows the card there, nothing said of a collapse.
+      fireEvent.click(within(await openMenuOf("C-0001")).getByRole("menuitem", { name: /^Edit/ }));
+      await waitFor(() => {
+        expect(client.moveCard).toHaveBeenCalledTimes(1);
+      });
+      await waitFor(() => {
+        expect(document.activeElement).toBe(card("C-0001"));
+      });
+      expect(card("C-0001").dataset.column).toBe("edit");
+      expect(spoken()).not.toContain("collapsed");
+      // Wider again, the stored collapse holds.
+      narrowNow = false;
+      act(() => {
+        for (const listener of changes) {
+          listener();
+        }
+      });
+      expect(document.querySelector('section.board-cell[data-cell-column="edit"] [data-card]')).toBeNull();
+      expect(document.querySelector(".board-grid")?.classList.contains("board-grid-folded")).toBe(true);
+    } finally {
+      Reflect.deleteProperty(window, "matchMedia");
+    }
+    // Under 36rem: the header row is not drawn, each cell's own title is; no narrow rule draws a toggle.
+    const narrow = narrowRules();
+    expect(narrow.filter((rule) => rule.selector === ".board-head").map((rule) => /display:\s*none;/.test(rule.body))).toEqual([true]);
+    expect(narrow.some((rule) => rule.selector === ".board-cell-title" && /display:\s*flex;/.test(rule.body))).toBe(true);
+    expect(narrow.filter((rule) => /board-column-toggle|board-cell-folded|board-column-title-collapsed/.test(rule.selector)).map((rule) => rule.selector)).toEqual([]);
+  });
+});
+
+/** Every rule app.css sets inside its `@media (max-width: 36rem)` blocks, one entry per selector. */
+function narrowRules(): { selector: string; body: string }[] {
+  const css = appCss.replace(/\/\*[\s\S]*?\*\//g, "");
+  const head = "@media (max-width: 36rem)";
+  const rules: { selector: string; body: string }[] = [];
+  for (let at = css.indexOf(head); at >= 0; at = css.indexOf(head, at + head.length)) {
+    const open = css.indexOf("{", at);
+    let end = open;
+    for (let depth = 0; end < css.length; end += 1) {
+      depth += css[end] === "{" ? 1 : css[end] === "}" ? -1 : 0;
+      if (depth === 0) {
+        break;
+      }
+    }
+    for (const match of css.slice(open + 1, end).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      for (const selector of (match[1] ?? "").split(",")) {
+        rules.push({ selector: selector.trim().replace(/\s+/g, " "), body: match[2] ?? "" });
+      }
+    }
+  }
+  return rules;
+}

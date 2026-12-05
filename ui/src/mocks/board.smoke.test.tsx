@@ -4,6 +4,7 @@ import { App } from "../app/App";
 import { ACTING_KEY } from "../board/acting";
 import { MockClient } from "./MockClient";
 import type { Scenario } from "./scenario";
+import { toastLink, toastOf } from "../test/toasts";
 
 // The Board over the real mock, as `pnpm dev` shows it (docs/features/board-ui.md): AC-05's whole
 // cycle on one screen, AC-07's keys, AC-08's two flows, AC-09's empty board and New card from a node.
@@ -165,7 +166,10 @@ describe("the Board over the mock", () => {
     fireEvent.click(within(accept).getByRole("button", { name: "Cancel" }));
     await closed();
     await choose("C-0002", /needs desk/);
-    expect((await screen.findByRole("alert")).textContent).toContain("C-0002 is in draft: the move to `edit` is `desk`'s, not `Mira Holt`'s; nothing changed");
+    // A refused move is an error toast, the daemon's words in its Details (docs/features/ui-notifications.md "Acceptance criteria", NT8).
+    const refused = await waitFor(() => toastOf("The daemon did not take it."));
+    fireEvent.click(within(refused).getByRole("button", { name: "Details" }));
+    expect(refused.textContent).toContain("C-0002 is in draft: the move to `edit` is `desk`'s, not `Mira Holt`'s; nothing changed");
     expect(columnOf("C-0002")).toBe("draft");
   });
 
@@ -231,9 +235,9 @@ describe("the Board over the mock", () => {
     type(dialog, "Discipline", "copy");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
     await closed();
-    const link = await screen.findByRole("link", { name: "Open it on the Board" });
-    expect(link.getAttribute("href")).toBe("#/harbor-sim/board/C-0020");
-    fireEvent.click(link);
+    const toast = await waitFor(() => toastOf("C-0020 created"));
+    expect(toastLink(toast)).toBe("#/harbor-sim/board/C-0020");
+    fireEvent.click(within(toast).getByRole("link", { name: "Open" }));
     window.location.hash = "#/harbor-sim/board/C-0020";
     const source = await shows("C-0020");
     expect(within(source).getByRole("link", { name: "MEC-TIDES", hidden: true }).getAttribute("href")).toBe("#/harbor-sim/tree/MEC-TIDES/page");
@@ -250,7 +254,9 @@ describe("the Board over the mock", () => {
   it("conflict: the first write finds the card changed, the daemon's words; the next one, on the new read, stands", async () => {
     renderMock("conflict", "#/ledger-api/board");
     await choose("C-0101", /^Ready/);
-    expect((await screen.findByRole("alert")).textContent).toContain("`C-0101` changed since this run read it");
+    const refused = await waitFor(() => toastOf("The daemon did not take it."));
+    fireEvent.click(within(refused).getByRole("button", { name: "Details" }));
+    expect(refused.textContent).toContain("`C-0101` changed since this run read it");
     await waitFor(() => {
       expect(columnOf("C-0101")).toBe("backlog");
     });
@@ -265,6 +271,15 @@ describe("the Board over the mock", () => {
     renderMock("large", "#/harbor-sim/board");
     // 230 cards and C-0003 and C-0019 in copy's edit.
     expect(await screen.findByRole("button", { name: "Show all 232" })).toBeTruthy();
+  });
+
+  it("large: Find draws a match past the cell's 200th tile, alone (UE4 of ui-ergonomics)", async () => {
+    renderMock("large", "#/harbor-sim/board");
+    await screen.findByRole("button", { name: "Show all 232" });
+    expect(document.querySelector('[data-card="C-1229"]')).toBeNull();
+    fireEvent.change(screen.getByLabelText("Find"), { target: { value: "c-1229" } });
+    await shows("C-1229");
+    expect(Array.from(document.querySelectorAll<HTMLElement>("[data-card]"), (tile) => tile.dataset.card)).toEqual(["C-1229"]);
   });
 });
 

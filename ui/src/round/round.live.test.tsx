@@ -146,7 +146,7 @@ describe("the round POST over the daemon (U-04)", () => {
 });
 
 describe("this tab's own writes (U-06)", () => {
-  it("raises no alert for the POST's N events, even when they come before its answer", async () => {
+  it("raises no outside-change toast for the POST's N events, even when they come before its answer", async () => {
     const queue = { sheet: sheet() };
     const { held, answer } = hold();
     const fetchStub = daemon(queue, () => answer);
@@ -167,7 +167,7 @@ describe("this tab's own writes (U-06)", () => {
       held.release(jsonAnswer(200, stagedDocument()));
     });
     await waitFor(() => {
-      expect(document.querySelector(".decision-result p")?.textContent).toMatch(/^Staged 2 answers\. Nothing is applied yet\./);
+      expect(document.querySelector("[data-toast-region] .toast-words")?.textContent).toMatch(/^Staged 2 answers\. Nothing is applied yet\./);
     });
     expect(screen.queryByText(/outside this tab/)).toBeNull();
   });
@@ -200,20 +200,20 @@ describe("this tab's own writes (U-06)", () => {
     });
   });
 
-  it("raises the alert for a stage made on a terminal, and for one this tab did not send after its own", async () => {
+  it("raises the warning toast for a stage made on a terminal, and for one this tab did not send after its own", async () => {
     const queue = { sheet: sheet() };
     daemon(queue, () => jsonAnswer(200, stagedDocument()));
     await openQuestions();
     answerAsTheSpec();
     fireEvent.click(screen.getByRole("button", { name: "Stage 2 answers" }));
     await waitFor(() => {
-      expect(document.querySelector(".decision-result p")?.textContent).toMatch(/^Staged 2 answers\./);
+      expect(document.querySelector("[data-toast-region] .toast-words")?.textContent).toMatch(/^Staged 2 answers\./);
     });
     emit("proposal.staged", { id: "PR-0003", staged: OWN_ANSWER, staged_at: STAGED_AT }, 61);
     emit("proposal.staged", { id: "PR-0005", staged: REJECT, staged_at: STAGED_AT }, 62);
     expect(screen.queryByText(/outside this tab/)).toBeNull();
     emit("proposal.staged", { id: "PR-0005", staged: { decision: "approve", option: 1, answer: null, canon: null, editorial: null, note: null, span_hash: null }, staged_at: "2026-10-08T09:20:00Z" }, 63);
-    const alert = (await screen.findByText("The staged decision on PR-0005 changed outside this tab")).closest('[role="alert"]');
-    expect(alert?.textContent).toContain("2026-10-08T09:20:00Z");
+    const toast = (await screen.findByText("The staged decision on PR-0005 changed outside this tab")).closest("[data-toast-region] .toast-warning");
+    expect(toast?.textContent).toContain("2026-10-08 09:20 UTC");
   });
 });

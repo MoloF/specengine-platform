@@ -12,7 +12,7 @@ import { canClear, cardStateLook, isMarked } from "../board/labels";
 import { countsText, lastReadWords, rollupLook } from "../flow/labels";
 import { useTranslate } from "../i18n";
 import { fill, slot } from "../i18n/fill";
-import { useAnnounce } from "../ui/announcer";
+import { notify, toneOf, type Said } from "../ui/notify";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -141,13 +141,10 @@ export function CardsBlock({
   const read = useTrace(project, { ref: nodeRef });
   const failure = useRetainedFailure(read.error, read.isFetching);
   const allows = useAllowed(project);
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const [creating, setCreating] = useState(false);
   const [clearing, setClearing] = useState<Clearing | null>(null);
   const [clearingAll, setClearingAll] = useState(false);
-  const [made, setMade] = useState<string | null>(null);
-  const [notes, setNotes] = useState<readonly string[]>([]);
   const presses = useRef(0);
   const title = useRef<HTMLHeadingElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
@@ -163,11 +160,18 @@ export function CardsBlock({
     focusLater(() => (target?.isConnected === true ? target : title.current));
   }
 
+  /**
+   * A Clear's outcome: the card's mark goes from the list, so it is listed only; with the daemon's notes,
+   * a notice toast holding them (docs/features/ui-notifications.md "Description and interactions", 6, row 15).
+   */
+  function told(words: Said, notes: readonly string[], card: string | null) {
+    notify({ project, words: [words], tone: toneOf({ refused: false, notes }), toast: notes.length > 0, daemon: notes, link: card === null ? null : sectionHash(project, "board", card) });
+  }
+
   function afterClear(answer: CardWrite, trigger: HTMLElement) {
     setClearing(null);
-    setNotes(answer.notes);
     backTo(trigger);
-    announce(answer.id === null ? t("trace.clearedCard") : t("trace.cleared", { id: answer.id }));
+    told(answer.id === null ? { key: "trace.clearedCard" } : { key: "trace.cleared", values: { id: answer.id } }, answer.notes, answer.id);
   }
 
   let body: ReactNode;
@@ -300,9 +304,8 @@ export function CardsBlock({
               }}
               onDone={(answer) => {
                 setClearingAll(false);
-                setNotes(answer.notes);
                 backTo(allButton.current);
-                announce(t("trace.clearedGroup", { count: answer.cleared.length, group: answer.group }));
+                told({ key: "trace.clearedGroup", values: { count: answer.cleared.length, group: answer.group } }, answer.notes, null);
               }}
             />
           </OwnKeys>
@@ -332,26 +335,6 @@ export function CardsBlock({
         )}
       </div>
       {body}
-      {made !== null && (
-        <p className="note">
-          <Icon name="info" />
-          <span>
-            {fill(t("trace.made", { id: slot("id"), link: slot("link") }), {
-              id: <span className="mono">{made}</span>,
-              link: <a href={sectionHash(project, "board", made)}>{t("trace.openOnBoard")}</a>,
-            })}
-          </span>
-        </p>
-      )}
-      {notes.length > 0 && (
-        <ul className="note-list" aria-label={t("trace.writeNotes")}>
-          {notes.map((note, index) => (
-            <li key={`${String(index)}-${note}`} lang="en">
-              {note}
-            </li>
-          ))}
-        </ul>
-      )}
       {clearing !== null && (
         <ClearCard
           key={clearing.asked}
@@ -379,8 +362,8 @@ export function CardsBlock({
               setCreating(false);
               backTo(newButton.current);
               if (id !== null) {
-                setMade(id);
-                announce(t("trace.created", { id }));
+                // The card is on the Board, not here: a toast linking it (row 14).
+                notify({ project, words: [{ key: "trace.created", values: { id } }], tone: "success", toast: true, link: sectionHash(project, "board", id) });
               }
             }}
           />

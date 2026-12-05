@@ -6,32 +6,21 @@ import type { Drafts } from "./drafts";
 // "Description and interactions": drafts in tab memory, surviving section switches, not a reload).
 // One store the shell holds, read by every screen that mounts: a POST that settles after the owner
 // left and came back clears its drafts and leaves its outcome where the screen now on view reads
-// them, and no screen keeps a copy of its own to write back over it.
-
-/** What the last POST said, shown under the sheet in the language shown: the items staged and not, the daemon's notes, how many of the answers sent it staged. */
-export interface RoundResult {
-  stagedIds: readonly string[];
-  otherIds: readonly string[];
-  notes: readonly string[];
-  staged: number;
-  sent: number;
-}
+// them, and no screen keeps a copy of its own to write back over it. What a POST staged, and drafts a
+// re-read dropped, are notifications, which outlive the screen (docs/features/ui-notifications.md).
 
 /** One project's entry. */
 export interface RoundEntry {
   readonly drafts: Drafts;
   /** The `limit` read (null: the daemon's default), so "Show all" outlives a section switch. */
   readonly limit: number | null;
-  /** The last POST's answers that were not staged, by item. */
+  /** The last POST's answers that were not staged, by item: each keeps its reason on its item. */
   readonly refused: ReadonlyMap<string, RoundAnswerEntry>;
-  readonly result: RoundResult | null;
-  /** The last POST's failure, in the daemon's words. */
+  /** The last POST's failure, in the daemon's words: the sheet is its form (docs/features/ui-notifications.md "Description and interactions", 7). */
   readonly failure: ApiError | null;
-  /** Items whose answers a re-read dropped: no longer on the sheet. */
-  readonly dropped: readonly string[];
 }
 
-export const EMPTY_ROUND: RoundEntry = { drafts: new Map(), limit: null, refused: new Map(), result: null, failure: null, dropped: [] };
+export const EMPTY_ROUND: RoundEntry = { drafts: new Map(), limit: null, refused: new Map(), failure: null };
 
 /**
  * The store: read a project's entry, change it, hear of any change; and which projects have a

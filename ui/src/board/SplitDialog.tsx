@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { apiErrorOf } from "../api/client";
+import { listRefusal } from "../ui/notify";
 import { useHeldWorkspaces, useIdentity } from "../api/queries";
 import { useCardSplit, useHeldTrace, useSplitPlan } from "../api/splitQueries";
 import type { CardSplit, CardSplitBody, CardSplitChild, TraceCard, Workspace, WorkspaceDocument } from "../api/types";
@@ -304,6 +305,8 @@ export function SplitDialog({
       if (isActingLine(answer)) {
         onActingLine?.(answer.message);
       }
+      // Kept in the dialog, which says it; listed (docs/features/ui-notifications.md "Description and interactions", 7).
+      listRefusal(project, answer, [{ key: "board.view.refused" }]);
       return answer.message;
     }
   }

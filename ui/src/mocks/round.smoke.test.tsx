@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../app/App";
 import { MockClient } from "./MockClient";
 import type { Scenario } from "./scenario";
+import { toastWords } from "../test/toasts";
 
 // U-11 of docs/features/ui-round.md: the Questions screen over the real mock, as `pnpm dev` shows it
 // with `?scenario=`: normal (stage two answers, see them staged with the terminal step), conflict
@@ -19,8 +20,9 @@ function card(id: string): HTMLElement {
   return screen.getByRole("article", { name: id });
 }
 
+/** What the last Stage said: its toast's words, newest first (docs/features/ui-notifications.md). */
 function result(): string {
-  return document.querySelector(".decision-result p")?.textContent ?? "";
+  return toastWords()[0] ?? "";
 }
 
 describe("the Questions screen over the mock", () => {

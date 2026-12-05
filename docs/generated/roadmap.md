@@ -8,7 +8,7 @@ source: the plan items of [roadmap]
 
 <!-- Built by `cargo run -q -p specengine-cli -- export index`. Manual edits are overwritten on rebuild, and `cargo run -q -p specengine-cli -- check` rejects them. -->
 
-roadmap: 45 open, 102 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 unestimated
+roadmap: 45 open, 105 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 unestimated
 
 ## release mvp | current | mvp cut | 1 open, 0 done | 2-3 days
 
@@ -31,7 +31,7 @@ roadmap: 45 open, 102 done; current mvp; to mvp 2-3 days; total 13-21 days, 1 un
 
 ## release v5 | 0 open, 23 done | 0 days
 
-## pool | 38 open, 28 done | 7-12 days, 34 unestimated
+## pool | 38 open, 31 done | 7-12 days, 34 unestimated
 
 - [RM-0139](../roadmap/RM-0139.md) | typescript-code (pool): markers, symbols and hashes for TypeScript and JavaScript | draft | must | -
 - [RM-0141](../roadmap/RM-0141.md) | review-against-intent (pool): a change reviewed against the decisions and criteria it touches | draft | must | -

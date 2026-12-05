@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { apiErrorOf } from "../api/client";
 import { flowForm, useFlowRead, useScopeNode, useScopeStages, useTopOnDemand, useTreeOnDemand } from "../api/queries";
 import type { CardSplit, CardWrite, FlowGap, FlowNode, FlowView as FlowAnswer, WorkspaceModule } from "../api/types";
@@ -10,14 +10,15 @@ import { useOpenShortcuts } from "../app/shortcuts";
 import { NewCardDialog, type NewCardPreset } from "../board/CardDialogs";
 import { nodeName } from "../graph/layout";
 import { useTranslate } from "../i18n";
-import { fill, slot } from "../i18n/fill";
 import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
+import { notify } from "../ui/notify";
 import { focusIsLost } from "../ui/focus";
 import { Icon } from "../ui/Icon";
 import { hasModifier, isTextField } from "../ui/keys";
 import { Lozenge } from "../ui/Lozenge";
+import { useMedia } from "../ui/useMedia";
 import { ErrorPanel, Skeleton } from "../ui/states";
 import { TabPanel, Tabs } from "../ui/Tabs";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
@@ -64,28 +65,6 @@ const NARROW = "(max-width: 48rem)";
 
 /** Under this width the panes stack, the page scrolls and the wheel with it (R11). */
 const STACKED = "(max-width: 63.99rem)";
-
-function subscribeMedia(query: string) {
-  return (listener: () => void) => {
-    if (typeof window.matchMedia !== "function") {
-      return () => undefined;
-    }
-    const list = window.matchMedia(query);
-    if (typeof list.addEventListener !== "function") {
-      return () => undefined;
-    }
-    list.addEventListener("change", listener);
-    return () => {
-      list.removeEventListener("change", listener);
-    };
-  };
-}
-
-/** Whether a media query holds; jsdom has no `matchMedia`, so never there. */
-function useMedia(query: string): boolean {
-  const subscribe = useMemo(() => subscribeMedia(query), [query]);
-  return useSyncExternalStore(subscribe, () => typeof window.matchMedia === "function" && window.matchMedia(query).matches);
-}
 
 /** D3: Top's one node is the lens root when it holds documents; else the top stands unrooted. */
 function soleRootOf(top: FlowAnswer): string | null {
@@ -216,8 +195,6 @@ export function FlowView({
   const [scopeCard, setScopeCard] = useState<{ target: string; trigger: HTMLElement | null } | null>(null);
   /** Split to departments on the scope or a box, open: the node, its title and the control it goes back to. */
   const [splitAsked, setSplitAsked] = useState<{ target: string; title: string; trigger: HTMLElement | null } | null>(null);
-  /** What the panel made, noted under its acts: a card, or a split's parent and its subtasks' count. */
-  const [made, setMade] = useState<{ id: string; count: number | null } | null>(null);
   /** The seek that found nothing, or failed, for one place: a note until the place changes. */
   const [lost, setLost] = useState<{ key: string; name: string } | null>(null);
   const [seekFailure, setSeekFailure] = useState<{ key: string; name: string; message: string } | null>(null);
@@ -316,13 +293,6 @@ export function FlowView({
   const selKeyText = selKey === null ? null : edgeKeyText(selKey);
   const selBox = selName === null ? undefined : boxes.find((node) => nodeName(node) === selName);
   const selEdge = selKeyText === null ? undefined : edges.find((edge) => edgeKeyText(edgeKeyOf(edge)) === selKeyText);
-  // A card made from the panel is said where it was made: another selection takes its note away.
-  const selectionKey = selName ?? selKeyText ?? "";
-  const [madeFor, setMadeFor] = useState(selectionKey);
-  if (madeFor !== selectionKey) {
-    setMadeFor(selectionKey);
-    setMade(null);
-  }
   const laidSelected = useMemo(() => (selKeyText === null ? null : (layout?.edges.find((laid) => edgeKeyText(edgeKeyOf(laid.edge)) === selKeyText)?.id ?? null)), [layout, selKeyText]);
   const marked = useMemo(() => new Set(selName !== null && marks.includes(selName) ? marks : []), [marks, selName]);
   const placeKey = flowHash(project, place);
@@ -575,7 +545,6 @@ export function FlowView({
     if (targets.length === 0) {
       return;
     }
-    setMade(null);
     setHand({ preset: { title: handTitle(gap.code, targets, t), goal: gap.cause ?? "", targets }, trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null });
   }
 
@@ -936,20 +905,6 @@ export function FlowView({
   };
   const gapsShown = shown !== undefined && refused === null;
   const boxShown = selBox ?? null;
-  const madeNote =
-    made === null ? null : made.count === null ? (
-      <p className="note">
-        <Icon name="info" />
-        <span>
-          <span className="mono">{t("flow.cardMade", { id: made.id })}</span> <a href={sectionHash(project, "board", made.id)}>{t("flow.cardOnBoard")}</a>
-        </span>
-      </p>
-    ) : (
-      <p className="note">
-        <Icon name="info" />
-        <span>{fill(t("board.split.done", { id: slot("id"), count: made.count }), { id: <a href={sectionHash(project, "board", made.id)}>{made.id}</a> })}</span>
-      </p>
-    );
   const panelBody = (
     <>
       {keptBox !== null && (
@@ -968,9 +923,7 @@ export function FlowView({
             onBack={clearSelection}
             onNewCard={newCard}
             onSplit={askSplit}
-          >
-            {boxShown !== null && nodeName(boxShown) === nodeName(keptBox) ? madeNote : null}
-          </BoxView>
+          />
         </div>
       )}
       {boxShown === null && selEdge !== undefined && (
@@ -992,22 +945,18 @@ export function FlowView({
           headingRef={panelHeading}
           onNewCard={newCard}
           onSplit={askSplit}
-        >
-          {madeNote}
-        </ScopeView>
+        />
       )}
     </>
   );
 
   /** New card from the panel: the scope or the box its target. */
   function newCard(target: string, trigger: HTMLElement) {
-    setMade(null);
     setScopeCard({ target, trigger });
   }
 
   /** Split to departments from the panel (docs/features/department-split.md "Acceptance criteria", U1): the scope or the box the parent's target. */
   function askSplit(target: string, title: string, trigger: HTMLElement) {
-    setMade(null);
     setSplitAsked({ target, title, trigger });
   }
 
@@ -1015,21 +964,20 @@ export function FlowView({
     setHand(null);
     setScopeCard(null);
     if (answer !== null && answer.id !== null) {
-      setMade({ id: answer.id, count: null });
-      announce(t("flow.cardMade", { id: answer.id }));
+      // The card is on the Board, not here: a toast linking it (docs/features/ui-notifications.md "Description and interactions", 6, row 14).
+      notify({ project, words: [{ key: "flow.cardMade", values: { id: answer.id } }], tone: "success", toast: true, link: sectionHash(project, "board", answer.id) });
     }
     if (trigger?.isConnected === true) {
       trigger.focus();
     }
   };
 
-  /** A split made from the panel: said in the live region and noted under the acts, the parent a link to its work item. */
+  /** A split made from the panel: a toast, the parent a link to its work item. */
   const afterSplit = (trigger: HTMLElement | null) => (answer: CardSplit | null) => {
     setSplitAsked(null);
     const id = answer?.parent?.id ?? null;
     if (answer !== null && id !== null) {
-      setMade({ id, count: answer.children.length });
-      announce(t("board.split.done", { id, count: answer.children.length }));
+      notify({ project, words: [{ key: "board.split.done", values: { id, count: answer.children.length } }], tone: "success", toast: true, link: sectionHash(project, "board", id) });
     }
     if (trigger?.isConnected === true) {
       trigger.focus();

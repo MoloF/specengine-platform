@@ -161,7 +161,13 @@ export const en = {
       jump: "Jump to a section, agent task, proposal, node or project",
       showList: "Show this list",
       closeDialog: "Close a dialog",
-      inbox: { next: "Next proposal", previous: "Previous proposal" },
+      inbox: {
+        next: "Next proposal",
+        previous: "Previous proposal",
+        // The fast dialog (docs/features/inbox-fast-confirm.md): its caps are typed, the same in every language.
+        fastAccept: "Accept in one dialog: stage, confirm where your login may, then the next proposal",
+        fastReject: "Reject in one dialog: stage, confirm where your login may, then the next proposal",
+      },
       tree: {
         next: "Tree, hits: next row",
         previous: "Tree, hits: previous row",
@@ -378,6 +384,9 @@ export const en = {
     unassigned: "Unassigned",
     byHand: "By hand",
     notInTheFlow: "Not in the flow",
+    // Board Find (docs/features/ui-ergonomics.md "Description and interactions", 3).
+    find: "Find",
+    findHint: "ID or title",
     noCards: "No tasks yet. Next: press New task, press New task on a node in the Spec tree, or have your AI call create_card.",
     nameIsTyped: "This is a convention until a named login: the name is typed and nothing verifies it.",
     nameIsLogin: "This is recorded under your login.",
@@ -433,6 +442,7 @@ export const en = {
       movedDown: "{{id}} moved down in {{lane}}",
       handedOff: "{{id}} handed off to {{place}}",
       returned: "{{id}} sent back",
+      returnedAsked: "{{id}} sent back. Asked {{asked}}",
       created: "{{id}} created in {{column}}",
       accepted: "{{id}} is accepted",
       saved: "{{id}} is saved",
@@ -484,6 +494,7 @@ export const en = {
       count_other: ", {{count}} tasks",
       showAll_one: "Show all {{count}}",
       showAll_other: "Show all {{count}}",
+      collapsedMove: "{{id}} moved to {{column}}, which is collapsed.",
     },
     // A card's history line (CardPanel.tsx): what an event's payload says besides its words.
     history: {
@@ -1036,7 +1047,6 @@ export const en = {
     openDoc: "Open document",
     newCard: "New task",
     cardMade: "{{id}} created.",
-    cardOnBoard: "Open it on the Board",
     nodeReading: "Reading {{name}}",
     nodeFailed: "{{name}} could not be read",
     groupHeading: "Group",
@@ -1596,14 +1606,13 @@ export const en = {
       unstage: "Unstage {{id}}",
       refused: "The daemon refused to unstage it; nothing changed.",
     },
-    // A stage changed outside this tab (OutsideStageAlert.tsx).
+    // A stage changed outside this tab: its warning toast (inbox/outside.ts).
     outside: {
       removed: "The staged decision on {{id}} was removed outside this tab",
       changed: "The staged decision on {{id}} changed outside this tab",
       nothing: "Nothing is staged for it now.",
       staged: "A choice was staged {{at}} by another page or process. Read it before you confirm anything on a terminal.",
       show: "Show {{id}} in the Inbox",
-      dismiss: "Dismiss",
     },
     // A drift item (drift.ts, DriftItem.tsx): its terminal commands and its evidence.
     drift: {
@@ -1737,6 +1746,16 @@ export const en = {
       confirm: "Confirm {{id}}",
       confirming: "Confirming {{id}}",
       readAgain: "Read again",
+    },
+    // The fast dialog (FastDecision.tsx; docs/features/inbox-fast-confirm.md "Data"): stage, passed and none are a notification's words.
+    fast: {
+      stage: "Staged {{verb}} on {{id}}; nothing is applied yet. {{confirm}}",
+      replaced: "The staged choice changed after this dialog staged it; it was not confirmed.",
+      next: "Next",
+      passed: "Passed {{ids}}: a terminal decides them.",
+      none: "No proposal is left after it in the list.",
+      walkFailed: "The next proposal, {{id}}, could not be read; nothing was sent for it.",
+      walkFailedSaid: "The next proposal, {{id}}, could not be read, so the dialog stopped there; nothing was sent for it: {{message}}",
     },
   },
 
@@ -2341,10 +2360,7 @@ export const en = {
     usingOf: "Nodes using {{ref}}",
     usesCards_one: "{{count}} task",
     usesCards_other: "{{count}} tasks",
-    made: "{{id}} created. {{link}}",
-    openOnBoard: "Open it on the Board",
     created: "{{id}} created",
-    writeNotes: "Notes from the daemon on the last write",
   },
 
   // The Roadmap (src/roadmap/): the view, its lanes, its chain canvas and the plan's lines in the CLI's form.
@@ -2475,11 +2491,12 @@ export const en = {
   round: {
     title: "Questions",
     about: "{{about}} Pick an answer per item and stage them at once; each is asked again on a terminal, one at a time. Nothing waits on them: agents work on with their working answer.",
+    // Where `allowed` lists `confirm` (docs/features/ui-ergonomics.md "Description and interactions", 7).
+    aboutHub: "{{about}} Pick an answer per item and stage them at once, then confirm them here one at a time, each with its own Confirm, or on a terminal. Nothing waits on them: agents work on with their working answer.",
     loading: "Loading the question round of {{project}}",
     failed: "The question round could not be loaded",
     failedAgain: "The sheet could not be read again: {{message}}",
     notes: "Notes from the daemon",
-    resultNotes: "Notes from the daemon on the answers",
     listed: "{{rest}} and {{last}}",
     and: " and ",
     confirmTitle: "Confirm on a terminal",
@@ -2496,16 +2513,11 @@ export const en = {
     summary: "{{staged}}{{notStaged}}. {{next}}",
     nextNone: "Nothing new is staged; each refusal is shown on its item.",
     nextConfirm: "Nothing is applied yet. Confirm on a terminal: {{command}}; each answer is asked again there, one at a time.",
-    saidOf: "Questions of {{project}}: {{said}}",
-    failedOf: "Questions of {{project}}: {{what}}. {{message}}",
-    noAnswerSaid: "no answer from the daemon; some answers may have been staged",
-    refusedSaid: "the daemon refused the answers; nothing was staged",
     unstageRefused: "The daemon refused to unstage {{id}}; nothing changed. {{message}}",
     unstaged: "Unstaged the answer on {{id}}; nothing is staged for it now.",
     droppedOne: "Your answer to {{ids}} was dropped",
     droppedMany: "Your answers to {{ids}} were dropped",
     droppedWhy: "No longer on the sheet: decided elsewhere, or moved past the sheet's limit.",
-    dismiss: "Dismiss",
     emptyTitle: "No open questions or discrepancies.",
     emptyWhy: "Agents raise a question or a discrepancy when the spec leaves something open, and keep working on their working answer meanwhile.",
     emptyNext: "Next: {{inbox}}, or {{tasks}}.",
@@ -2532,8 +2544,6 @@ export const en = {
     ready_other: "{{count}} answers ready to stage.",
     outcomeNoAnswer: "No answer from the daemon: see below",
     outcomeRefused: "Not staged: see why below",
-    outcome_one: "Staged {{staged}} of {{count}}: see the outcome below",
-    outcome_other: "Staged {{staged}} of {{count}}: see the outcome below",
     staging: "Staging",
     stage_one: "Stage {{count}} answer",
     stage_other: "Stage {{count}} answers",
@@ -2964,5 +2974,33 @@ export const en = {
     noDiscipline: "This task has no discipline, so no practices apply",
     noDisciplineNext: "Practices are read by a task's discipline: one made with a discipline shows its practices here.",
     failed: "The practices could not be read",
+  },
+  // Toasts and the list of this tab's own acts (docs/features/ui-notifications.md "Data"): the region, the header's button, its panel.
+  notifications: {
+    title: "Notifications",
+    button_one: "Notifications, {{count}} unread",
+    button_other: "Notifications, {{count}} unread",
+    more_one: "+{{count}} more",
+    more_other: "+{{count}} more",
+    dismiss: "Dismiss notification",
+    details: "Details",
+    clear: "Clear",
+    empty: "No notifications on this tab",
+    emptyHint: "What you do here is listed as it is answered: a decision staged or confirmed, a task written or moved, a comment or a reference, refusals too. The list lasts while this tab is open.",
+    open: "Open",
+    of: "{{project}}: {{said}}",
+    refusedOn: "The daemon refused the write on {{id}}.",
+    daemon: "The daemon's words",
+    commit: "Commit {{commit}}",
+    command: "On a terminal: {{command}}",
+    copyCommit: "the commit {{commit}}",
+    copyFailed: "Copy failed: select the text and copy it",
+    at: "At {{at}}",
+    tone: {
+      success: "Done",
+      notice: "Note",
+      warning: "Warning",
+      error: "Error",
+    },
   },
 } as const;

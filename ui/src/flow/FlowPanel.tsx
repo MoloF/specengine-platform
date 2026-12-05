@@ -181,21 +181,19 @@ function TechnicalDetails({ children, more }: { children: ReactNode; more?: Reac
   );
 }
 
-/** The scope: its title, counts and lead, Open document and New card, then what the caller puts under; its name, kind and place folded. An unrooted top has none of these. */
+/** The scope: its title, counts and lead, Open document and New card; its name, kind and place folded. An unrooted top has none of these. What its acts make is a toast (docs/features/ui-notifications.md). */
 export function ScopeView({
   project,
   scope,
   headingRef,
   onNewCard,
   onSplit,
-  children,
 }: {
   project: string;
   scope: ScopeShown;
   headingRef: Ref<HTMLHeadingElement>;
   onNewCard: (name: string, trigger: HTMLElement) => void;
   onSplit: SplitAsked;
-  children: ReactNode;
 }) {
   const t = useTranslate();
   return (
@@ -208,7 +206,6 @@ export function ScopeView({
       <Counts counts={scope.counts} />
       {scope.name !== null && scope.read !== null && <Lead project={project} name={scope.name} read={scope.read} />}
       {scope.name !== null && <Acts name={scope.name} title={scope.title} onNewCard={onNewCard} onSplit={onSplit} />}
-      {children}
       {scope.name !== null && (
         <TechnicalDetails>
           <div className="fact fact-wide">
@@ -243,7 +240,6 @@ export function BoxView({
   onBack,
   onNewCard,
   onSplit,
-  children,
 }: {
   project: string;
   node: FlowNode;
@@ -261,8 +257,6 @@ export function BoxView({
   onBack: () => void;
   onNewCard: (name: string, trigger: HTMLElement) => void;
   onSplit: SplitAsked;
-  /** Under the acts: the note of a card made from this box. */
-  children?: ReactNode;
 }) {
   const t = useTranslate();
   const name = nodeName(node);
@@ -303,7 +297,6 @@ export function BoxView({
           </a>
         )}
       </Acts>
-      {children}
       {node.group !== null && node.group !== scopeName && (
         <p className="flow-panel-group">
           <span>{t("flow.factLabel", { fact: t("flow.fact.group") })}</span>

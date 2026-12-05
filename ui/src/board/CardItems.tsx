@@ -5,15 +5,16 @@ import type { Card, CardItem, CardRaiseBody, CardRow, CardSubtaskItem, Proposal,
 import { DocLink } from "../doc/DocLink";
 import { useTranslate } from "../i18n";
 import { fill, slot } from "../i18n/fill";
-import { confirmedLine, stagedAnnouncement } from "../inbox/decisions";
+import { confirmCommand, stagedSaid } from "../inbox/decisions";
 import { AskedFold, AskedText, ItemLead, RecommendedMark } from "../inbox/ItemLead";
 import { PairSlot } from "../inbox/PairSlot";
 import { StagedChoice } from "../inbox/StagedChoice";
+import { sectionHash } from "../app/routes";
 import { answersOf, choiceOf, draftOf, type Draft, type DraftPick } from "../round/drafts";
-import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Lozenge } from "../ui/Lozenge";
+import { notify, refusalOf, type Said } from "../ui/notify";
 import { ErrorPanel, Skeleton } from "../ui/states";
 import { shownSlot } from "../ui/text";
 import { CitedText, type CitedLinks } from "../markdown/CitedText";
@@ -218,7 +219,6 @@ function AnswerDialog({ project, item, onClose }: { project: string; item: CardI
   const read = useProposal(project, item.id);
   const decide = useStageDecision(project);
   const confirmer = useConfirmer(project);
-  const announce = useAnnounce();
   const [acting] = useActing();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [staged, setStaged] = useState(false);
@@ -247,26 +247,35 @@ function AnswerDialog({ project, item, onClose }: { project: string; item: CardI
       return false;
     }
     let answered: Proposal;
+    const link = sectionHash(project, "inbox", item.id);
     try {
       answered = await decide.mutateAsync(withActing({ id: item.id, stage: choice, updatedAt: review.updated_at }, actingName(acting)));
     } catch (error) {
-      return apiErrorOf(error).message;
+      const refusal = apiErrorOf(error);
+      // The dialog's alert says it; the list keeps it (docs/features/ui-notifications.md "Description and interactions", 7).
+      notify({ project, ...refusalOf(refusal, [{ key: "inbox.stageRefusedSaid", values: { id: item.id, message: refusal.message } }]), tone: "error", toast: false, silent: true, link });
+      return refusal.message;
     }
     setStaged(true);
     setDraft(null);
     setUnstageRefusal(null);
-    // Said as the Inbox says it, the choice sent and the time stored.
-    announce(stagedAnnouncement(item.id, choice.decision, answered, t));
+    // Said as the Inbox says it, the choice sent and the time stored; shown in place, so listed only (row 13).
+    notify({ project, words: [stagedSaid(item.id, choice.decision, answered)], tone: "success", toast: false, command: confirmCommand(choice.decision, item.id), link });
     return false;
   }
 
   async function unstage() {
     setUnstageRefusal(null);
+    const link = sectionHash(project, "inbox", item.id);
     try {
       await decide.mutateAsync({ id: item.id, stage: null });
     } catch (error) {
-      setUnstageRefusal(apiErrorOf(error).message);
+      const refusal = apiErrorOf(error);
+      setUnstageRefusal(refusal.message);
+      notify({ project, ...refusalOf(refusal, [{ key: "inbox.unstageRefusedSaid", values: { id: item.id, message: refusal.message } }]), tone: "error", toast: false, silent: true, link });
+      return;
     }
+    notify({ project, words: [{ key: "inbox.unstagedSaid", values: { id: item.id } }], tone: "success", toast: false, link });
   }
 
   let body;
@@ -335,7 +344,6 @@ function AnswerDialog({ project, item, onClose }: { project: string; item: CardI
             id={item.id}
             review={review}
             busy={decide.isPending}
-            refusal={unstageRefusal}
             onUnstage={() => {
               void unstage();
             }}
@@ -348,6 +356,18 @@ function AnswerDialog({ project, item, onClose }: { project: string; item: CardI
             }
             confirmBusy={decide.isPending}
           />
+        )}
+        {unstageRefusal !== null && (
+          // In its dialog, as every refusal of a form (docs/features/ui-notifications.md "Description and interactions", 7).
+          <div className="refusal" role="alert">
+            <p className="refusal-title">
+              <Icon name="alert" />
+              <span>{t("inbox.staged.refused")}</span>
+            </p>
+            <p className="verbatim" lang="en">
+              {unstageRefusal}
+            </p>
+          </div>
         )}
         <fieldset className="option-choice round-choice">
           <legend>{fill(t(review.staged === null ? "round.answerLegend" : "round.answerAgainLegend", { id: slot("id") }), { id: <span className="sr-only">{item.id}</span> })}</legend>
@@ -429,9 +449,9 @@ function AnswerDialog({ project, item, onClose }: { project: string; item: CardI
             onClose={() => {
               setConfirming(null);
             }}
-            onConfirmed={(answered) => {
+            onConfirmed={() => {
+              // The dialog has told the answer (docs/features/ui-notifications.md "Description and interactions", 6, row 13).
               setConfirming(null);
-              announce(confirmedLine(item.id, answered, t));
               onClose();
             }}
           />
@@ -446,8 +466,8 @@ interface RaiseDialogProps {
   project: string;
   card: Pick<Card, "id" | "targets">;
   onClose: () => void;
-  /** Stored: the words to say; the caller closes the dialog. */
-  onRaised: (said: string) => void;
+  /** Stored: the words to say and the item stored, its link; the caller closes the dialog. */
+  onRaised: (said: Said, stored: string | null) => void;
   /** The daemon's line on the acting name, for the field that holds it. */
   onActingLine?: (line: string) => void;
   /**
@@ -485,7 +505,7 @@ export function AskDialog({ project, card, question = "", onClose, onRaised, onA
       onSubmit={async () => {
         const raised = await raise.send(questionBodyOf(form, card.targets, actingName(acting)));
         if ("stored" in raised) {
-          onRaised(t("board.ask.asked", { id: raised.stored }));
+          onRaised({ key: "board.ask.asked", values: { id: raised.stored } }, raised.stored);
           return null;
         }
         return "kept" in raised ? false : raised.refusal;
@@ -543,7 +563,7 @@ export function DecideDialog({ project, card, question = "", onClose, onRaised, 
       onSubmit={async () => {
         const raised = await raise.send(decisionBodyOf(form, card.targets, actingName(acting)));
         if ("stored" in raised) {
-          onRaised(t("board.decide.raised", { id: raised.stored }));
+          onRaised({ key: "board.decide.raised", values: { id: raised.stored } }, raised.stored);
           return null;
         }
         return "kept" in raised ? false : raised.refusal;
@@ -598,7 +618,6 @@ interface Objection {
  */
 export function SubtaskDecisions({ project, decisions, subtasks, links }: { project: string; decisions: readonly CardSubtaskItem[]; subtasks: ChildrenQuery; links: CardLinks }) {
   const t = useTranslate();
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const writing = useCardWriting(project);
   const [asking, setAsking] = useState<Objection | null>(null);
@@ -655,8 +674,8 @@ export function SubtaskDecisions({ project, decisions, subtasks, links }: { proj
           card={{ id: asking.row.id, targets: asking.row.targets }}
           question={t("board.fromSubtasks.about", { id: asking.item.id })}
           onClose={close}
-          onRaised={(said) => {
-            announce(said);
+          onRaised={(said, stored) => {
+            notify({ project, words: [said], tone: "success", toast: true, link: stored === null ? null : sectionHash(project, "inbox", stored) });
             close();
           }}
         />

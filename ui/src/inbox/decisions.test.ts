@@ -60,9 +60,10 @@ describe("the editorial approve's command stays bare (UI-2, Q14 of rev-disciplin
   // builds its command from the decision staged and the ID, and the Inbox calls it with its stage's.
   it("gives the card and the announcement that command, nothing added", () => {
     expect([...stagedSource.matchAll(/confirmCommand\(([^)]*)\)/g)].map((match) => match[1])).toEqual(["staged.decision, id"]);
-    expect([...inboxSource.matchAll(/confirmCommand\(([^)]*)\)/g)].map((match) => match[1])).toEqual([]);
+    // The Inbox's list entry carries the same command, from the same function (docs/features/ui-notifications.md "Data").
+    expect([...inboxSource.matchAll(/confirmCommand\(([^)]*)\)/g)].map((match) => match[1])).toEqual(["stage.decision, id"]);
     expect(decisionsSource).toContain("const command = confirmCommand(decision, id);");
-    expect(inboxSource).toContain("stagedAnnouncement(id, stage.decision, review, shown)");
+    expect(inboxSource).toContain("stagedSaid(id, stage.decision, review)");
   });
 });
 

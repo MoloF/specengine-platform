@@ -21,7 +21,7 @@ import { Lozenge } from "../ui/Lozenge";
 import { ErrorPanel, ReadFailure, Skeleton } from "../ui/states";
 import { TabPanel, Tabs } from "../ui/Tabs";
 import { shownSlot, shownText } from "../ui/text";
-import { formatUtc } from "../ui/time";
+import { formatLocal, formatUtc } from "../ui/time";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
 import { recallSeen, rememberSeen } from "./seen";
 import { actLabel, byLabel, proposalKindLabel, quietBetween, reasonLabel, shortCommit, shortRule, subjectOf, typeLabel, type CodeLabel } from "./words";
@@ -32,23 +32,6 @@ import { actLabel, byLabel, proposalKindLabel, quietBetween, reasonLabel, shortC
 // subject links to where it is acted on. What the viewer last saw is kept per viewer, read when the
 // view opens and written when it closes or on Mark all seen; without storage the marks hold here.
 
-/** One formatter per language, made once: a day and a time in the viewer's language and time zone. */
-const LOCAL_TIMES = new Map<string, Intl.DateTimeFormat>();
-
-/** A stored time in the viewer's language and time zone, e.g. `Nov 16, 01:02` in English; raw when it does not parse. */
-function localTime(stored: string, language: string): string {
-  const at = Date.parse(stored);
-  if (Number.isNaN(at)) {
-    return stored;
-  }
-  let format = LOCAL_TIMES.get(language);
-  if (format === undefined) {
-    format = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-    LOCAL_TIMES.set(language, format);
-  }
-  return format.format(at);
-}
-
 /** A stored time: the viewer's local time shown, the UTC stamp its title; none, nothing. */
 function When({ at }: { at: string | null }) {
   const t = useTranslate();
@@ -58,7 +41,7 @@ function When({ at }: { at: string | null }) {
   }
   return (
     <time className="feed-time" dateTime={at} title={formatUtc(at, t)}>
-      {localTime(at, language)}
+      {formatLocal(at, language)}
     </time>
   );
 }

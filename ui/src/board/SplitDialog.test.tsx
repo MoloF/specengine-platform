@@ -6,6 +6,7 @@ import { workspaceKey } from "../workspace/choice";
 import { aCard, aCardFlow, aCardList, aCardRow, aTrace, aTraceNode, aWorkspace, aWorkspaces } from "../test/builders";
 import { docClient, docView, FERRY, FERRY_CARD } from "../test/docStub";
 import { renderApp } from "../test/render";
+import { toastLink, toastOf } from "../test/toasts";
 import { argsOf, type StubClient } from "../test/stubClient";
 import { ACTING_KEY } from "./acting";
 
@@ -203,7 +204,7 @@ describe("the Split dialog (U2 of department-split)", () => {
     }
   });
 
-  it("a 200 closes the dialog, says the polite line and notes the parent under the acts as a link to its work item; focus back on the act", async () => {
+  it("a 200 closes the dialog, says the polite line and raises a success toast linking the parent's work item, nothing under the acts; focus back on the act (NT8)", async () => {
     window.localStorage.setItem(ACTING_KEY, "Ann");
     const dialog = await fromDocument();
     await planned(dialog);
@@ -217,9 +218,10 @@ describe("the Split dialog (U2 of department-split)", () => {
       expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Split into C-0040 and 2 subtasks");
     });
     const modal = screen.getByRole("dialog", { name: "The ferry" });
-    const note = modal.querySelector(".doc-acts-note");
-    expect(note?.textContent).toBe("Split into C-0040 and 2 subtasks");
-    expect(within(note as HTMLElement).getByRole("link", { name: "C-0040" }).getAttribute("href")).toBe("#/alpha/board/C-0040");
+    expect(modal.querySelector(".doc-acts-note, .doc-acts .note")).toBeNull();
+    const toast = toastOf("Split into C-0040 and 2 subtasks");
+    expect(toast.classList.contains("toast-success")).toBe(true);
+    expect(toastLink(toast)).toBe("#/alpha/board/C-0040");
     await waitFor(() => {
       expect(document.activeElement).toBe(act);
     });

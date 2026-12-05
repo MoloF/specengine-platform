@@ -1412,10 +1412,11 @@ fn r2_problems(plugin: &str, marketplace: &str) -> Vec<String> {
     // `get_reference`, `add_reference`): 0.51.0; reference-promotion
     // (RM-0138, MINOR, `propose_change`'s `reference` kind): 0.52.0; its
     // image patch (a version-only bump): 0.52.1; the CLI's release binaries
-    // (a version-only bump): 0.52.2.
-    if plugin["version"] != "0.52.2" {
+    // (a version-only bump): 0.52.2; the UI slices' release (RM-0148 to
+    // RM-0150, a version-only bump): 0.52.3.
+    if plugin["version"] != "0.52.3" {
         problems.push(format!(
-            "plugin.json: version {}, not 0.52.2",
+            "plugin.json: version {}, not 0.52.3",
             plugin["version"]
         ));
     }
@@ -1485,9 +1486,9 @@ fn r2_the_three_descriptions_name_the_roles_and_the_skill() {
         "plugin.json: description does not name spec-author",
         "spec-author",
     );
-    let older = plugin.replacen("\"0.52.2\"", "\"0.52.1\"", 1);
-    assert_ne!(older, plugin, "the committed version is 0.52.2");
-    assert_names(&r2_problems(&older, &market), "not 0.52.2", "0.52.1");
+    let older = plugin.replacen("\"0.52.3\"", "\"0.52.2\"", 1);
+    assert_ne!(older, plugin, "the committed version is 0.52.3");
+    assert_names(&r2_problems(&older, &market), "not 0.52.3", "0.52.2");
 }
 
 /// docs/features/tested-evidence.md RD-8 (Q-G; M: the tester role's old

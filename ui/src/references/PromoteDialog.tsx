@@ -7,8 +7,8 @@ import { actingName, useActing } from "../board/acting";
 import { ActingNote, SelectField, TextArea, TextField, WriteDialog } from "../board/CardDialogs";
 import { useTranslate } from "../i18n";
 import { fill, slot } from "../i18n/fill";
-import { useAnnounce } from "../ui/announcer";
 import { Icon } from "../ui/Icon";
+import { listRefusal, notify } from "../ui/notify";
 import { shownSlot } from "../ui/text";
 
 // Promote to canon… (docs/canon/work-references-promotion-surfaces.md "UI"; docs/canon/work-references-promotion.md
@@ -46,7 +46,6 @@ export function PromoteDialog({
   const t = useTranslate();
   const [acting] = useActing();
   const promote = usePromote(project);
-  const announce = useAnnounce();
   const [choice, setChoice] = useState(documents.length > 0 ? "0" : TYPED);
   const [typed, setTyped] = useState("");
   const [name, setName] = useState(reference.name ?? "");
@@ -110,11 +109,14 @@ export function PromoteDialog({
             body: { to, name: given(name, reference.name), matters: given(matters, reference.matters), rationale: why.trim(), as: actingName(acting) },
           });
           setProposed(made);
-          announce(t("references.promote.proposed", { id: made.id ?? "" }));
+          // Shown in the dialog, kept open: listed, said once (docs/features/ui-notifications.md "Description and interactions", 7).
+          notify({ project, words: [{ key: "references.promote.proposed", values: { id: made.id ?? "" } }], tone: "success", toast: false, daemon: made.notes, link: made.id === null ? null : sectionHash(project, "inbox", made.id) });
           // Kept open, showing what was stored: the dismiss takes the focus the submit had.
           return false;
         } catch (error) {
-          return apiErrorOf(error).message;
+          const refusal = apiErrorOf(error);
+          listRefusal(project, refusal, [{ key: "notifications.refusedOn", values: { id: reference.id } }]);
+          return refusal.message;
         }
       }}
     >

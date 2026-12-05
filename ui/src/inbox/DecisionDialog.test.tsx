@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { describe, expect, it, vi } from "vitest";
 import type { Proposal, StageChoice } from "../api/types";
 import { aProposal } from "../test/builders";
+import { expectFrame } from "../test/frame";
 import { Announcer } from "../ui/announcer";
 import { DecisionDialog } from "./DecisionDialog";
 
@@ -272,7 +273,9 @@ describe("Accept on an item that takes an own answer (question-accept-note)", ()
     expect(blocks()).toEqual(before);
     expect(within(guide).getByRole("status").textContent).toBe(`${WARNING}Use the note as my answer`);
     expect(guide.querySelector(".card-field-hint")?.classList.contains("note-guide-off")).toBe(true);
-    expect(before.at(-1)).toBe("DIV.dialog-actions");
+    // The acts stand in the frame's own row, outside the form and the scrolling body (docs/features/ui-ergonomics.md "Acceptance criteria", UE1).
+    expect(form.querySelector(".dialog-actions")).toBeNull();
+    expect(dialog.lastElementChild?.className).toBe("dialog-actions");
   });
 
   it("QA7: Use the note as my answer moves the note into Your answer, clears it, picks Own answer and focuses it; Accept stages it", async () => {
@@ -310,5 +313,39 @@ describe("Accept on an item that takes an own answer (question-accept-note)", ()
     revise({ ...Q1, updated_at: "2026-10-01T13:00:00Z" });
     fireEvent.click(own(dialog));
     expect(yourAnswer(dialog).value).toBe("Use 3 slots");
+  });
+});
+
+// UE1 of docs/features/ui-ergonomics.md "Acceptance criteria": Accept, Reject and the two that send
+// nothing are one frame, their acts in the frame's own row, outside the scrolling body; the submit
+// standing there still sends the form (M: the acts back inside the body).
+describe("one frame for every decision (UE1 of ui-ergonomics)", () => {
+  it.each(["accept", "reject", "needs_clarification", "defer"] as const)("%s: head, body, acts, in that order, the acts outside the body", (kind) => {
+    render(
+      <Announcer>
+        <DecisionDialog id="PR-0004" proposal={U1} kind={kind} onCancel={() => undefined} onSubmit={() => Promise.resolve(null)} />
+      </Announcer>,
+    );
+    expectFrame(screen.getByRole("dialog"));
+  });
+
+  it("Accept in the action row stages the form's choice and Reject sends its reason", async () => {
+    const { dialog, onSubmit } = accept(U1);
+    expect(acceptButton(dialog).closest(".dialog-body")).toBeNull();
+    expect(await staged(dialog, onSubmit)).toEqual(WORKING_BODY);
+    cleanup();
+    const rejected = vi.fn<Submit>(() => Promise.resolve(null));
+    render(
+      <Announcer>
+        <DecisionDialog id="PR-0004" proposal={U1} kind="reject" onCancel={() => undefined} onSubmit={rejected} />
+      </Announcer>,
+    );
+    const reject = screen.getByRole("dialog");
+    fireEvent.change(within(reject).getByRole("textbox"), { target: { value: "Not now" } });
+    fireEvent.click(within(reject).getByRole("button", { name: "Stage reject" }));
+    await waitFor(() => {
+      expect(rejected).toHaveBeenCalledTimes(1);
+    });
+    expect(rejected.mock.calls[0]?.[0]).toEqual({ decision: "reject", reason: "Not now" });
   });
 });

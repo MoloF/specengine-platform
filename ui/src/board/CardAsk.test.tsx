@@ -6,6 +6,7 @@ import { aCard, aCardFlow, aCardList, aCardRow } from "../test/builders";
 import { renderApp } from "../test/render";
 import { stubClient, type StubClient } from "../test/stubClient";
 import { ACTING_KEY } from "./acting";
+import { toastLink, toastOf } from "../test/toasts";
 
 // U3 of docs/features/card-questions.md "Acceptance criteria": Ask a question… and Record a
 // decision… stand after Return… on a card with a target, open or closed, and on none without one.
@@ -113,6 +114,10 @@ describe("Ask a question… and Record a decision… (U3 of card-questions)", ()
       ["alpha", "C-0001", { kind: "question", node_ids: ["SCN-LAMP"], text: "Which bell rings at dusk?", working_answer: "The harbour bell, as in chapter one.", price_of_other: "Two scenes rewritten.", as: "Ann" }],
     ]);
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Asked PR-0012");
+    // The item is in the Inbox, not on the card: a success toast linking it (docs/features/ui-notifications.md "Acceptance criteria", NT8).
+    const toast = toastOf("Asked PR-0012");
+    expect(toast.classList.contains("toast-success")).toBe(true);
+    expect(toastLink(toast)).toBe("#/alpha/inbox/PR-0012");
   });
 
   it("asks nothing while a text is blank or no target is chosen, saying which", async () => {

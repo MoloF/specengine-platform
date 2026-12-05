@@ -5,6 +5,7 @@ import { App } from "../app/App";
 import { HARBOUR_LOG_TITLE, HARBOUR_LOG_TOKEN } from "./harbor-sim/fixtures";
 import { MockClient } from "./MockClient";
 import type { Scenario } from "./scenario";
+import { toastOf } from "../test/toasts";
 
 // The Flow studio over the real mock, as `pnpm dev` shows it (docs/features/writer-studio.md):
 // ST-2 Back and reload, ST-6 a stage across groups, ST-12 a gap to the AI, ST-13 the reads stay
@@ -296,7 +297,7 @@ describe("a gap to the AI (ST-12)", () => {
     });
     // M24, M25: both members in order, the cause as written.
     expect(spies.createCard.mock.calls[0]?.[1]).toMatchObject({ target: ["MEC-FAIRWAY", "MEC-PILOTAGE"], goal: cause });
-    await within(panel()).findByText(/created\.$/);
+    await waitFor(() => toastOf(/created\.$/));
     fireEvent.click(box("MEC-FAIRWAY"));
     // The box's cards are the document's: its modal holds them (doc-modal DM-14).
     fireEvent.click(await within(panel()).findByRole("button", { name: "Open document" }));

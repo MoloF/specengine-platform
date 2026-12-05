@@ -18,6 +18,8 @@ export interface ReferencesProps {
   targets: readonly string[];
   /** The part heading's level among its siblings'. */
   level: 2 | 3;
+  /** Where what the references are under is shown, a routes.ts hash: a listed write's way back (docs/features/ui-notifications.md "Description and interactions", 5). */
+  place?: string;
 }
 
 export function References(props: ReferencesProps) {

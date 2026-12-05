@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { apiErrorOf } from "../api/client";
 import { useNode, useProjectName, type ProposalQuery } from "../api/queries";
 import type { Choice, InboxEntry, Proposal, ProposalOption } from "../api/types";
@@ -528,61 +528,71 @@ function ReviewBody({
 }
 
 /**
- * One proposal: its inbox entry at once, then its review document (`getProposal`): loading, the
- * daemon's error with Retry, the exit-1 document's notes, or every section it sends. A decision
- * needs the document (its options and `updated_at`); until it is read the buttons do nothing. A
- * staged choice shows under the decisions, with its terminal command and Unstage. A drift item
- * (the document's `drift`) offers no decision to stage: its terminal commands stand in their place,
- * and it has no options or section diff to show. Where a hub's `allowed` omits `stage`, the decisions
- * that stage and Unstage stay focusable and do nothing; the two that send nothing stay as they are.
- * Laid out as a work item beside the queue (docs/features/design-sweep.md "Acceptance criteria", DS5):
- * the trail, the summary, its status as a lozenge, the decisions; then its facts, then the review. A
- * question holding a gist is titled by it and leads with why it matters and its options, its text
- * folded under them (docs/features/plain-questions.md "Acceptance criteria", PQ12).
+ * A proposal work item's side column, its facts: the kind and severity read (the inbox entry's until
+ * the review document is in), the gap type, the agent task and the card it was raised for.
  */
-export function ProposalCard({
+export function proposalDetails(project: string, entry: { kind: string | null; severity: Proposal["severity"] }, reviewed: Proposal | undefined, t: Translate): Property[] {
+  return [
+    { key: "kind", label: t("inbox.card.kind"), value: <span className="mono">{reviewed?.kind ?? entry.kind}</span> },
+    ...(reviewed === undefined ? [] : [{ key: "gap", label: t("inbox.card.gapType"), value: gapLabel(reviewed.gap_type, t) ?? t("inbox.card.none") }]),
+    { key: "severity", label: t("inbox.severityName"), value: <Badge look={severityLook(reviewed === undefined ? entry.severity : reviewed.severity, t)} /> },
+    // Only the review document names the task (an inbox entry has no `task_id`): absent until it is read.
+    ...(reviewed === undefined
+      ? []
+      : [
+          {
+            key: "task",
+            label: t("inbox.card.task"),
+            value: reviewed.task_id === null ? t("inbox.card.noTask") : <a className="mono" href={sectionHash(project, "tasks", reviewed.task_id)}>{reviewed.task_id}</a>,
+          },
+        ]),
+    // The task it was raised for, its card on the board (docs/canon/card-questions.md "The rule"); only the review document names it.
+    ...(reviewed === undefined || reviewed.card_id === null
+      ? []
+      : [
+          {
+            key: "board",
+            label: t("app.sections.board.label"),
+            value: (
+              <a href={sectionHash(project, "board", reviewed.card_id)}>
+                {fill(t("inbox.proposal.task", { id: slot("id") }), { id: <span className="mono">{shownSlot(reviewed.card_id)}</span> })}
+              </a>
+            ),
+          },
+        ]),
+  ];
+}
+
+/**
+ * A proposal work item's main column: its lead, its targets and the review document's sections as
+ * the read stands (loading, the daemon's error with Retry, the exit-1 document's notes); `children`
+ * after them. The Inbox's pane and Questions' read-only modal draw it alike
+ * (docs/features/ui-ergonomics.md "Description and interactions", 6).
+ */
+export function ProposalMain({
   project,
-  entry,
+  id,
+  targets,
   review,
   others,
   now,
-  deciding,
-  canStage,
-  unstageRefusal,
-  onDecide,
-  onUnstage,
-  onConfirm,
   onSelect,
+  children,
 }: {
   project: string;
-  entry: InboxEntry;
-  /** The review document's read (the Inbox's useProposal). */
+  id: string;
+  targets: readonly string[];
   review: ProposalQuery;
-  /** Other proposals in the queue on the same nodes: information only, nothing waits on them. */
   others: readonly InboxEntry[];
   now: number;
-  /** A stage or an unstage is being sent: the buttons stay focusable but do nothing. */
-  deciding: boolean;
-  /** False: a hub's `allowed` omits `stage`. */
-  canStage: boolean;
-  /** The daemon's words when it refused to unstage this proposal. */
-  unstageRefusal: string | null;
-  onDecide: (kind: DecisionKind) => void;
-  onUnstage: () => void;
-  /** Opens the Confirm dialog on this proposal; absent: no control (`docs/features/hub-confirm.md`). */
-  onConfirm: (() => void) | undefined;
   onSelect: (id: string) => void;
+  children?: ReactNode;
 }) {
   const t = useTranslate();
-  const projectName = useProjectName(project);
   const failure = useRetainedFailure(review.error, review.isFetching);
   const body = useRef<HTMLDivElement>(null);
   const retried = useRetryFocus(review.data, () => body.current);
-  const targets = targetsOf(entry);
   const reviewed = review.data?.id === null ? undefined : review.data;
-  // A stage is sent against the document's `updated_at`: without one there is nothing to stage on.
-  const ready = reviewed !== undefined && reviewed.updated_at !== null;
-  const id = entry.id;
   // Rendered or Source for the targets' current sections, kept from proposal to proposal.
   const [textMode, setTextMode] = useState<TextMode>(DEFAULT_TEXT_MODE);
 
@@ -625,6 +635,80 @@ export function ProposalCard({
     content = <ReviewBody project={project} review={reviewed} others={others} now={now} onSelect={onSelect} />;
   }
 
+  return (
+    <div className="card-body" ref={body} tabIndex={-1}>
+      {/* Right after the summary, the card's title; with a gist leading, after the summary folded under the lead (docs/features/collision-pairs.md "Acceptance criteria", PP9). */}
+      {reviewed !== undefined && reviewed.gist === null && reviewed.pair !== null && <PairSlot pair={reviewed.pair} evidence={reviewed.evidence} />}
+      {reviewed !== undefined && reviewed.gist !== null && <QuestionLead project={project} review={reviewed} />}
+      <Section title={t("inbox.card.targets")}>
+        {targets.length === 0 ? (
+          <p className="muted">{t("inbox.card.noTargets")}</p>
+        ) : (
+          <ul className="target-list">
+            {targets.map((target) => (
+              <TargetNode key={target} project={project} id={target} mode={textMode} onMode={setTextMode} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      {content}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * One proposal: its inbox entry at once, then its review document (`getProposal`): loading, the
+ * daemon's error with Retry, the exit-1 document's notes, or every section it sends. A decision
+ * needs the document (its options and `updated_at`); until it is read the buttons do nothing. A
+ * staged choice shows under the decisions, with its terminal command and Unstage. A drift item
+ * (the document's `drift`) offers no decision to stage: its terminal commands stand in their place,
+ * and it has no options or section diff to show. Where a hub's `allowed` omits `stage`, the decisions
+ * that stage and Unstage stay focusable and do nothing; the two that send nothing stay as they are.
+ * Laid out as a work item beside the queue (docs/features/design-sweep.md "Acceptance criteria", DS5):
+ * the trail, the summary, its status as a lozenge, the decisions; then its facts, then the review. A
+ * question holding a gist is titled by it and leads with why it matters and its options, its text
+ * folded under them (docs/features/plain-questions.md "Acceptance criteria", PQ12).
+ */
+export function ProposalCard({
+  project,
+  entry,
+  review,
+  others,
+  now,
+  deciding,
+  canStage,
+  onDecide,
+  onUnstage,
+  onConfirm,
+  onSelect,
+}: {
+  project: string;
+  entry: InboxEntry;
+  /** The review document's read (the Inbox's useProposal). */
+  review: ProposalQuery;
+  /** Other proposals in the queue on the same nodes: information only, nothing waits on them. */
+  others: readonly InboxEntry[];
+  now: number;
+  /** A stage or an unstage is being sent: the buttons stay focusable but do nothing. */
+  deciding: boolean;
+  /** False: a hub's `allowed` omits `stage`. */
+  canStage: boolean;
+  /** `quick`: a click with Shift held, the fast dialog for Accept and Reject (docs/features/inbox-fast-confirm.md). */
+  onDecide: (kind: DecisionKind, quick: boolean) => void;
+  onUnstage: () => void;
+  /** Opens the Confirm dialog on this proposal; absent: no control (`docs/features/hub-confirm.md`). */
+  onConfirm: (() => void) | undefined;
+  onSelect: (id: string) => void;
+}) {
+  const t = useTranslate();
+  const projectName = useProjectName(project);
+  const targets = targetsOf(entry);
+  const reviewed = review.data?.id === null ? undefined : review.data;
+  // A stage is sent against the document's `updated_at`: without one there is nothing to stage on.
+  const ready = reviewed !== undefined && reviewed.updated_at !== null;
+  const id = entry.id;
+
   const staged = reviewed !== undefined && reviewed.id === id && reviewed.staged !== null && reviewed.staged_at !== null ? reviewed : null;
   // One primary per item: a staged choice confirmed here takes it from Accept, as a task's Answer dialog does.
   const acceptLook = staged !== null && onConfirm !== undefined ? "default" : "primary";
@@ -633,35 +717,7 @@ export function ProposalCard({
     { key: "inbox", label: t("app.sections.inbox.label"), href: sectionHash(project, "inbox") },
     { key: "proposal", label: id, mono: true },
   ];
-  const details: Property[] = [
-    { key: "kind", label: t("inbox.card.kind"), value: <span className="mono">{reviewed?.kind ?? entry.kind}</span> },
-    ...(reviewed === undefined ? [] : [{ key: "gap", label: t("inbox.card.gapType"), value: gapLabel(reviewed.gap_type, t) ?? t("inbox.card.none") }]),
-    { key: "severity", label: t("inbox.severityName"), value: <Badge look={severityLook(reviewed === undefined ? entry.severity : reviewed.severity, t)} /> },
-    // Only the review document names the task (an inbox entry has no `task_id`): absent until it is read.
-    ...(reviewed === undefined
-      ? []
-      : [
-          {
-            key: "task",
-            label: t("inbox.card.task"),
-            value: reviewed.task_id === null ? t("inbox.card.noTask") : <a className="mono" href={sectionHash(project, "tasks", reviewed.task_id)}>{reviewed.task_id}</a>,
-          },
-        ]),
-    // The task it was raised for, its card on the board (docs/canon/card-questions.md "The rule"); only the review document names it.
-    ...(reviewed === undefined || reviewed.card_id === null
-      ? []
-      : [
-          {
-            key: "board",
-            label: t("app.sections.board.label"),
-            value: (
-              <a href={sectionHash(project, "board", reviewed.card_id)}>
-                {fill(t("inbox.proposal.task", { id: slot("id") }), { id: <span className="mono">{shownSlot(reviewed.card_id)}</span> })}
-              </a>
-            ),
-          },
-        ]),
-  ];
+  const details = proposalDetails(project, entry, reviewed, t);
 
   return (
     <article className="card" aria-labelledby="card-title">
@@ -692,9 +748,9 @@ export function ProposalCard({
                         appearance={kind === "accept" ? acceptLook : kind === "reject" ? "danger" : "default"}
                         aria-keyshortcuts={key}
                         aria-disabled={idle}
-                        onClick={() => {
+                        onClick={(event) => {
                           if (!idle) {
-                            onDecide(kind);
+                            onDecide(kind, event.shiftKey);
                           }
                         }}
                       >
@@ -717,34 +773,19 @@ export function ProposalCard({
                   </p>
                 }
               >
-                <StagedChoice id={id} review={staged} busy={deciding || !canStage} refusal={unstageRefusal} onUnstage={onUnstage} onConfirm={onConfirm} confirmBusy={deciding} />
+                <StagedChoice id={id} review={staged} busy={deciding || !canStage} onUnstage={onUnstage} onConfirm={onConfirm} confirmBusy={deciding} />
               </Suspense>
             )}
           </>
         }
         side={<PropertyList label={t("inbox.card.details")} items={details} />}
         main={
-          <div className="card-body" ref={body} tabIndex={-1}>
-            {/* Right after the summary, the card's title; with a gist leading, after the summary folded under the lead (docs/features/collision-pairs.md "Acceptance criteria", PP9). */}
-            {reviewed !== undefined && reviewed.gist === null && reviewed.pair !== null && <PairSlot pair={reviewed.pair} evidence={reviewed.evidence} />}
-            {reviewed !== undefined && reviewed.gist !== null && <QuestionLead project={project} review={reviewed} />}
-            <Section title={t("inbox.card.targets")}>
-              {targets.length === 0 ? (
-                <p className="muted">{t("inbox.card.noTargets")}</p>
-              ) : (
-                <ul className="target-list">
-                  {targets.map((target) => (
-                    <TargetNode key={target} project={project} id={target} mode={textMode} onMode={setTextMode} />
-                  ))}
-                </ul>
-              )}
-            </Section>
-            {content}
+          <ProposalMain project={project} id={id} targets={targets} review={review} others={others} now={now} onSelect={onSelect}>
             {/* People's material under the proposal, open or not, never a decision (docs/features/work-references.md "UI"): its own chunk. */}
-            <References project={project} on={id} targets={reviewed?.target_ids ?? entry.target_ids} level={3} />
+            <References project={project} on={id} targets={reviewed?.target_ids ?? entry.target_ids} level={3} place={sectionHash(project, "inbox", id)} />
             {/* Talk under the proposal, open or not, never a decision (docs/features/comments.md "UI"): its own chunk. */}
             <Comments project={project} on={id} targets={reviewed?.target_ids ?? entry.target_ids} level={3} />
-          </div>
+          </ProposalMain>
         }
       />
     </article>

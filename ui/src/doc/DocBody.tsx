@@ -6,13 +6,12 @@ import { docPageHash, flowHash, homeHash, sectionHash } from "../app/routes";
 import { NewCardDialog } from "../board/CardDialogs";
 import { rollupLozenge } from "../flow/labels";
 import { useTranslate } from "../i18n";
-import { fill, slot } from "../i18n/fill";
 import { Prose } from "../markdown/Prose";
 import { splitFrontMatter } from "../markdown/source";
 import { CardsBlock } from "../trace/CardsBlock";
 import { holderRow } from "../trace/holderRow";
 import { rowName } from "../tree/rows";
-import { useAnnounce } from "../ui/announcer";
+import { notify } from "../ui/notify";
 import { Breadcrumbs, type Crumb } from "../ui/Breadcrumbs";
 import { Button, buttonClasses } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -135,17 +134,16 @@ function TreeAct({ project, name }: { project: string; name: string }) {
  * The acts: New card (the one primary, its dialog here), Split to departments… (its dialog a chunk of
  * its own, the document the parent's target: docs/features/department-split.md "Acceptance criteria",
  * U1), Open in Flow under the last ancestor, Open in Spec tree; a REF naming nothing, the last alone.
- * A split made is said in the live region and noted under the acts, the parent a link to its work item.
+ * A card made or a split is a toast linking the card, on the Board, not here
+ * (docs/features/ui-notifications.md "Description and interactions", 6, row 14).
  */
 export function DocActs({ project, docRef, holder }: { project: string; docRef: string; holder: ShownNode | undefined }) {
   const t = useTranslate();
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const newButton = useRef<HTMLButtonElement>(null);
   const splitButton = useRef<HTMLButtonElement>(null);
   const [creating, setCreating] = useState(false);
   const [splitting, setSplitting] = useState(false);
-  const [split, setSplit] = useState<{ id: string; count: number } | null>(null);
   if (holder === undefined) {
     return (
       <div className="doc-acts">
@@ -161,7 +159,7 @@ export function DocActs({ project, docRef, holder }: { project: string; docRef: 
     setCreating(false);
     focusLater(() => newButton.current);
     if (answer !== null && answer.id !== null) {
-      announce(t("trace.created", { id: answer.id }));
+      notify({ project, words: [{ key: "trace.created", values: { id: answer.id } }], tone: "success", toast: true, link: sectionHash(project, "board", answer.id) });
     }
   }
 
@@ -170,8 +168,7 @@ export function DocActs({ project, docRef, holder }: { project: string; docRef: 
     focusLater(() => splitButton.current);
     const id = answer?.parent?.id ?? null;
     if (answer !== null && id !== null) {
-      setSplit({ id, count: answer.children.length });
-      announce(t("board.split.done", { id, count: answer.children.length }));
+      notify({ project, words: [{ key: "board.split.done", values: { id, count: answer.children.length } }], tone: "success", toast: true, link: sectionHash(project, "board", id) });
     }
   }
 
@@ -193,7 +190,6 @@ export function DocActs({ project, docRef, holder }: { project: string; docRef: 
         icon="workspace"
         aria-haspopup="dialog"
         onClick={() => {
-          setSplit(null);
           setSplitting(true);
         }}
       >
@@ -238,12 +234,6 @@ export function DocActs({ project, docRef, holder }: { project: string; docRef: 
             />
           </Suspense>
         </div>
-      )}
-      {split !== null && (
-        <p className="note doc-acts-note">
-          <Icon name="info" />
-          <span>{fill(t("board.split.done", { id: slot("id"), count: split.count }), { id: <a href={sectionHash(project, "board", split.id)}>{split.id}</a> })}</span>
-        </p>
       )}
     </div>
   );
@@ -309,7 +299,7 @@ export function DocMain({
       <DocInside project={project} docRef={docRef} open={insideOpen} onToggle={onInside} level={level} />
       <DocHistory project={project} docRef={docRef} open={historyOpen} onToggle={onHistory} level={level} />
       {/* People's material for the node, kept with its revision (docs/features/work-references.md "UI"): its own chunk, under the comments' target. */}
-      <References project={project} on={holder.id ?? holder.path} targets={[holder.id ?? holder.path]} level={level} />
+      <References project={project} on={holder.id ?? holder.path} targets={[holder.id ?? holder.path]} level={level} place={docPageHash(project, holder.id ?? holder.path)} />
       {/* Talk under the node, kept with its revision, never a write of it (docs/features/comments.md "UI"): its own chunk, under its canonical ID, an ID-less document's path. */}
       <Comments project={project} on={holder.id ?? holder.path} targets={[holder.id ?? holder.path]} level={level} />
     </>

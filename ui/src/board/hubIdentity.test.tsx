@@ -10,6 +10,7 @@ import { aCard, aCardList, aCardRow, aFlowNode, aFlowView, aProposal, aRoundItem
 import { errorAnswer, jsonAnswer, stubFetch, urlsOf } from "../test/daemonStub";
 import { flowClient } from "../test/flowStub";
 import { renderApp } from "../test/render";
+import { toastOf } from "../test/toasts";
 import { STAGED_AT, stubClient, type StubClient } from "../test/stubClient";
 import { ACTING_KEY, useActing, useHubLogin } from "./acting";
 import { enT } from "../test/text";
@@ -314,7 +315,10 @@ describe("on a hub a control `allowed` lists still ends in the daemon's answer",
     renderApp(client, "#/alpha/board");
     const field = await shows("mira");
     await move("C-0001");
-    expect((await screen.findByRole("alert")).textContent).toContain(line);
+    // An error toast, the daemon's line in its Details.
+    const toast = await waitFor(() => toastOf("The daemon did not take it."));
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    expect(toast.textContent).toContain(line);
     expect(field.value).toBe("mira");
     expect(field.readOnly).toBe(true);
   });
@@ -672,7 +676,7 @@ describe("a hub's dialogs (A9 of hub-team)", () => {
     expect(writeDialogs()).toEqual([dialog]);
   });
 
-  it("counts as the daemon does and shows what it passed over: a departed row is left out, a card suspect on any row stays in, the 200's note kept in the block", async () => {
+  it("counts as the daemon does and shows what it passed over: a departed row is left out, a card suspect on any row stays in, the 200's note kept in a notice toast", async () => {
     const line = "C-0001 reads departed PR-0001: passed over; clear it alone once that is settled";
     const client = groupClient(LEAD);
     client.getTrace.mockImplementation(() =>
@@ -694,7 +698,11 @@ describe("a hub's dialogs (A9 of hub-team)", () => {
       expect(writeDialogs()).toEqual([]);
     });
     expect(client.clearCardGroup.mock.calls[0]?.[1].count).toBe(2);
-    expect(within(within(block).getByRole("list", { name: "Notes from the daemon on the last write" })).getByText(line)).toBeTruthy();
+    const toast = await waitFor(() => toastOf("2 cleared under A"));
+    expect(toast.classList.contains("toast-notice")).toBe(true);
+    fireEvent.click(within(toast).getByRole("button", { name: "Details" }));
+    expect(within(within(toast).getByRole("list", { name: "The daemon's words" })).getByText(line)).toBeTruthy();
+    expect(block.textContent).not.toContain(line);
   });
 
   it("while the login is out the dialog is the local one, and it turns read-only when the login lands", async () => {

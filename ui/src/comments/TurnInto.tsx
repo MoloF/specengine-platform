@@ -6,6 +6,7 @@ import { ActingNote, raiseAction, RaiseNotice, SelectField, TargetChoice, TextAr
 import { MoveMenu, type MoveChoice } from "../board/MoveMenu";
 import { useTranslate } from "../i18n";
 import { gapLabel, KNOWN_GAP_TYPES } from "../inbox/labels";
+import type { Said } from "../ui/notify";
 import { firstBytes, PREFILL_BYTES, TURNS, type Turn } from "./labels";
 
 // Turn into… (docs/features/comments.md "UI"; docs/canon/comments.md "Turning into an item"): a menu
@@ -66,7 +67,8 @@ export function TurnDialog({
   targets: readonly string[];
   mandate: Mandate | null;
   onClose: () => void;
-  onRaised: (said: string) => void;
+  /** Stored: the words and the item stored, its link. */
+  onRaised: (said: Said, stored: string | null) => void;
 }) {
   const t = useTranslate();
   const raise = useCommentRaise(project);
@@ -101,11 +103,11 @@ interface DiscrepancyForm {
  * what is documented, required; the gap, chosen; the targets, each checked at first. One POST with
  * `kind` the discrepancy's word (labels.ts `TURNS`); the daemon builds its evidence and options (docs/features/comments.md "HTTP").
  */
-function DiscrepancyDialog({ project, comment, text, targets, onClose, onRaised }: { project: string; comment: CommentDocument; text: string; targets: readonly string[]; onClose: () => void; onRaised: (said: string) => void }) {
+function DiscrepancyDialog({ project, comment, text, targets, onClose, onRaised }: { project: string; comment: CommentDocument; text: string; targets: readonly string[]; onClose: () => void; onRaised: (said: Said, stored: string | null) => void }) {
   const t = useTranslate();
   const [acting] = useActing();
   const commentRaise = useCommentRaise(project);
-  const raise = useRaiseWith<CommentRaiseBody>((body) => commentRaise.mutateAsync({ id: comment.id, body }));
+  const raise = useRaiseWith<CommentRaiseBody>((body) => commentRaise.mutateAsync({ id: comment.id, body }), undefined, { project, on: comment.id });
   const [form, setForm] = useState<DiscrepancyForm>({ summary: text, observed: "", documented: "", gap: "", chosen: [...targets] });
   const [checked, setChecked] = useState(false);
   const set = (key: "summary" | "observed" | "documented" | "gap") => (value: string) => {
@@ -137,7 +139,7 @@ function DiscrepancyDialog({ project, comment, text, targets, onClose, onRaised 
         };
         const raised = await raise.send(body);
         if ("stored" in raised) {
-          onRaised(t("comments.turn.reported", { id: raised.stored }));
+          onRaised({ key: "comments.turn.reported", values: { id: raised.stored } }, raised.stored);
           return null;
         }
         return "kept" in raised ? false : raised.refusal;

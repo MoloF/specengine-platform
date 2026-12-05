@@ -31,7 +31,9 @@ function stagedLabel(label: string | undefined, t: Translate) {
 /**
  * The owner's staged choice (`docs/canon/decision-staging.md` "UI"): when it was staged, the
  * terminal command that confirms it with Copy (fixed words and a checked ID, never free text), what
- * is staged, and Unstage. Nothing staged: nothing shown. The proposal stays open and listed. An
+ * is staged, and Unstage, whose refusal is a toast
+ * (docs/features/ui-notifications.md "Description and interactions", 6, rows 3 and 7). Nothing staged:
+ * nothing shown. The proposal stays open and listed. An
  * editorial approve copies the same bare command, which confirms the stage with its note, and shows
  * an Editorial row (`docs/features/rev-discipline.md` "UI"). On a hub, for a login `[team]` entitles,
  * Confirm stands beside Unstage (`docs/features/hub-confirm.md`): it opens a dialog on this one item,
@@ -41,7 +43,6 @@ export function StagedChoice({
   id,
   review,
   busy,
-  refusal,
   onUnstage,
   onConfirm,
   confirmBusy = false,
@@ -51,8 +52,6 @@ export function StagedChoice({
   review: StagedOf;
   /** A stage or an unstage is being sent: Unstage stays focusable but does nothing. */
   busy: boolean;
-  /** The daemon's words when it refused the last unstage. */
-  refusal: string | null;
   onUnstage: () => void;
   /** Opens the Confirm dialog on this item; absent: no control, a local daemon's page among them. */
   onConfirm?: (() => void) | undefined;
@@ -159,17 +158,6 @@ export function StagedChoice({
           {fill(t("inbox.staged.unstage", { id: slot("id") }), { id: <span className="sr-only">{id}</span> })}
         </Button>
       </div>
-      {refusal !== null && (
-        <div className="refusal" role="alert">
-          <p className="refusal-title">
-            <Icon name="alert" />
-            <span>{t("inbox.staged.refused")}</span>
-          </p>
-          <p className="verbatim" lang="en">
-            {refusal}
-          </p>
-        </div>
-      )}
     </section>
   );
 }

@@ -30,7 +30,7 @@ Each part is canon now; the headings stay because code comments cite them.
 
 ### Primitives (`ui/src/ui/`)
 
-`ui-design.md` "Primitives", "The focus trap".
+`ui-design.md` "Primitives"; `ui-dialogs.md` "The focus trap".
 
 ### Status categories
 

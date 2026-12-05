@@ -1084,14 +1084,6 @@ textarea.field {
   font-size: var(--font-size-body);
 }
 
-/* A stage's result: staged, not applied, so never the colour of an applied proposal. */
-.decision-result {
-  padding: var(--space-100) var(--space-150);
-  border-left: 3px solid var(--attention);
-  border-radius: var(--radius-s);
-  background: var(--surface-panel);
-}
-
 /* Inbox: list and card side by side, stacked when narrow or zoomed. */
 .queue {
   display: grid;
@@ -1403,18 +1395,69 @@ textarea.field {
   background: var(--scrim);
 }
 
+/* One frame for every dialog but the palette (docs/features/ui-ergonomics.md "Acceptance criteria",
+   UE1): from 36rem up the panel is one box whatever it holds, so nothing it loads, grows or is refused
+   moves a button. A form dialog's rows are its head, its body, the one scroller, padded so a focus
+   ring stays whole, and its action row; a work item lays its own head and columns out inside it. No
+   other rule sets a panel's size; under 36rem every dialog is as before, the panel scrolling whole. */
 .dialog {
   position: relative;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-150);
-  width: min(var(--modal-width-s), 100%);
-  max-height: calc(100vh - 2 * var(--space-200));
-  overflow-y: auto;
+  width: min(var(--modal-width-xl), 100vw - 2rem);
+  height: min(var(--modal-height), 100dvh - 2rem);
+  overflow: hidden;
   padding: var(--space-300);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-l);
   background: var(--surface-overlay);
   box-shadow: var(--shadow-overlay);
+}
+
+.dialog-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-100);
+  min-width: 0;
+}
+
+.dialog-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: var(--space-150);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: calc(-1 * var(--space-050));
+  padding: var(--space-050);
+}
+
+@media (max-width: 36rem) {
+  .dialog {
+    width: min(var(--modal-width-s), 100%);
+    height: auto;
+    max-height: calc(100vh - 2 * var(--space-200));
+    overflow-y: auto;
+  }
+
+  .dialog-body {
+    flex: none;
+    overflow: visible;
+  }
+
+  /* Confirm's text scrolled as it does today, its refusal and acts below it. */
+  .confirm-dialog {
+    overflow: hidden;
+  }
+
+  .confirm-dialog > .dialog-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+  }
 }
 
 .dialog-text {
@@ -1564,6 +1607,7 @@ textarea.field {
 
 .dialog-actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: var(--space-100);
   margin-top: var(--space-100);
@@ -3225,21 +3269,11 @@ mark {
   font-weight: var(--font-weight-semibold);
 }
 
-/* A Confirm (docs/features/hub-confirm.md): the text scrolls, the refusal and the actions stay in view,
-   so focus starting on Cancel moves nothing away from the top of the diff. */
-.confirm-dialog {
-  display: flex;
-  flex-direction: column;
-  width: min(48rem, 100%);
-  overflow: hidden;
-}
-
+/* A Confirm (docs/features/hub-confirm.md): the text is the frame's body and scrolls there, the
+   refusal and the actions stay in view below it, so focus starting on Cancel moves nothing away from
+   the top of the diff. Its size is the frame's (docs/features/ui-ergonomics.md "Acceptance criteria", UE1). */
 .confirm-body {
-  display: grid;
   gap: var(--space-150);
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
 }
 
 .confirm-dialog .verbatim {
@@ -3287,16 +3321,6 @@ mark {
 
 .sync-part > span {
   min-width: 0;
-}
-
-/* A stage changed outside this tab: above the view, until dismissed. */
-.notice-outside-stage {
-  margin-bottom: var(--space-200);
-  border-color: var(--attention);
-}
-
-.notice-outside-stage .notice-title .icon {
-  color: var(--attention);
 }
 
 /* Questions (docs/features/ui-round.md): the round sheet, one card per item in round order, the
@@ -3441,13 +3465,11 @@ mark {
   font-weight: var(--font-weight-semibold);
 }
 
-.round-changed,
-.round-dropped {
+.round-changed {
   border-color: var(--attention);
 }
 
-.round-changed .notice-title .icon,
-.round-dropped .notice-title .icon {
+.round-changed .notice-title .icon {
   color: var(--attention);
 }
 
@@ -3877,10 +3899,16 @@ mark {
   overflow-wrap: anywhere;
 }
 
-/* The jump palette: near the top so the field stays put while the list changes. */
+/* The jump palette: near the top so the field stays put while the list changes. It keeps its own
+   box, out of the dialogs' one frame (docs/features/ui-ergonomics.md "Description and interactions",
+   1): as tall as it holds, scrolling whole. */
 .palette {
+  display: grid;
   align-self: start;
   width: min(40rem, 100%);
+  height: auto;
+  max-height: calc(100vh - 2 * var(--space-200));
+  overflow-y: auto;
   margin-top: var(--space-600);
   gap: var(--space-100);
   padding: var(--space-200);
@@ -7245,7 +7273,7 @@ mark {
 /* One grid: the header row, then each lane's head and its cells, so a cell stands under its column. */
 .board-grid {
   display: grid;
-  grid-template-columns: repeat(var(--board-columns, 1), minmax(14rem, 1fr));
+  grid-template-columns: repeat(var(--board-columns, 1), var(--board-column-open));
   gap: var(--space-100) var(--space-150);
   align-content: start;
   min-height: 100%;
@@ -7288,6 +7316,36 @@ mark {
 .board-column-title-outside {
   border-style: dashed;
   border-color: var(--border-control);
+}
+
+/* A column's toggle (docs/features/ui-ergonomics.md "Description and interactions", 4): the chevron,
+   then the lozenge, its label; at least 24 px to aim at. */
+.board-column-toggle {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-050);
+  min-width: 0;
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.board-column-toggle:hover {
+  background: var(--surface-hovered);
+}
+
+/* Collapsed, the head is written down its narrow column: toggle, lozenge, count. */
+.board-column-title-collapsed {
+  align-items: center;
+  justify-content: flex-start;
+  padding: var(--space-100) var(--space-050);
+  writing-mode: vertical-rl;
 }
 
 .board-column-count {
@@ -7681,11 +7739,10 @@ mark {
 }
 
 /* The card over the board (docs/features/design-foundation.md "The work item: the task modal and page"):
-   the work item, 1200 px wide or the viewport less 2rem; how it scrolls is the work item's own (below,
-   "The work item in a dialog"); the whole screen on a phone. */
+   the work item in the dialogs' one frame, its size the frame's (docs/features/ui-ergonomics.md
+   "Acceptance criteria", UE1); how it scrolls is the work item's own (below, "The work item in a
+   dialog"); the whole screen on a phone. */
 .card-modal {
-  width: min(var(--modal-width-xl), 100vw - 2rem);
-  max-height: calc(100dvh - 2rem);
   overflow-wrap: anywhere;
 }
 
@@ -7694,11 +7751,15 @@ mark {
 }
 
 /* The document over any screen (src/doc/; docs/features/doc-modal.md "Acceptance criteria", DM-9):
-   the card modal's frame, 1200 px or the viewport less 2rem, scrolling as the work item does; on its
-   page as wide as a card's. Every size is a token. */
+   the dialogs' one frame, scrolling as the work item does; on its page as wide as a card's. Every size
+   is a token. */
 .doc-modal {
-  width: min(var(--modal-width-xl), 100vw - 2rem);
-  max-height: calc(100dvh - 2rem);
+  overflow-wrap: anywhere;
+}
+
+/* A proposal over Questions (src/round/ProposalModal.tsx; docs/features/ui-ergonomics.md
+   "Description and interactions", 6): the dialogs' one frame, scrolling as the work item does. */
+.proposal-modal {
   overflow-wrap: anywhere;
 }
 
@@ -8248,10 +8309,6 @@ mark {
   overflow-wrap: anywhere;
 }
 
-.card-dialog {
-  width: min(var(--modal-width-s), 100%);
-}
-
 .card-form {
   display: grid;
   gap: var(--space-150);
@@ -8352,6 +8409,12 @@ mark {
     min-height: 0;
     overflow: auto;
   }
+
+  /* A collapsed column narrows to its token, the others keep the grid's own track; the person's own
+     act, the one that moves the heads after it (docs/features/ui-ergonomics.md "Description and interactions", 4). */
+  .board-grid-folded {
+    grid-template-columns: var(--board-template);
+  }
 }
 
 @media (max-width: 36rem) {
@@ -8416,6 +8479,18 @@ mark {
   }
 
   .doc-modal {
+    width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  /* A proposal over Questions fills it as the other work items do. */
+  .dialog-host:has(.proposal-modal) {
+    padding: 0;
+  }
+
+  .proposal-modal {
     width: 100vw;
     max-height: 100dvh;
     height: 100dvh;
@@ -8732,16 +8807,11 @@ mark {
   max-width: var(--issue-side-width);
 }
 
-/* The work item in a dialog (a card's modal, a document's): the head stays; at two columns each
+/* The work item in a dialog (a card's modal, a document's, a proposal's over Questions), the panel
+   the dialogs' one frame, a flex column that clips: the head stays; at two columns each
    column scrolls on its own, at one column the body scrolls inside; under 36rem, where the dialog is
    the screen, the dialog is the one scroll container and the head scrolls away with the body
    (docs/features/doc-modal.md "Acceptance criteria", DM-21's 320 px look; docs/features/room-and-scroll.md "Acceptance criteria", RS-8). */
-.dialog:has(> .issue-view) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
 .dialog > .issue-view {
   flex: 1 1 auto;
   display: flex;
@@ -8827,13 +8897,9 @@ mark {
 }
 
 /* Split to departments (SplitDialog.tsx; docs/features/department-split.md "Acceptance criteria",
-   U3): wider than a card write's dialog and at most the work item's; under 36rem it is the screen.
+   U3): the dialogs' one frame (docs/features/ui-ergonomics.md "Acceptance criteria", UE1); under 36rem it is the screen.
    Each subtask a checkbox at the target's height, its flow's title, the raw discipline and its
    targets under it, long labels wrapping. */
-.card-dialog.split-dialog {
-  width: min(var(--modal-width-m), 100%);
-}
-
 .split-subtasks,
 .split-department {
   display: grid;
@@ -8924,11 +8990,6 @@ mark {
 .split-existing {
   display: grid;
   gap: var(--space-050);
-}
-
-/* A split's note under the document's acts takes a line of its own. */
-.doc-acts-note {
-  flex-basis: 100%;
 }
 
 @media (max-width: 36rem) {
@@ -10114,10 +10175,6 @@ video.reference-media {
   overflow-wrap: anywhere;
 }
 
-.dialog.reference-dialog {
-  width: min(var(--modal-width-m), 100%);
-}
-
 .reference-full {
   display: block;
   max-width: 100%;
@@ -10244,4 +10301,256 @@ video.reference-media {
   gap: var(--space-100);
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* The toasts (docs/features/ui-notifications.md "Description and interactions", 1 to 3): top right
+   under the header, wrapped or not, over every dialog; between a dialog's head and its acts while one
+   is open; full width under 36rem. The page under them never moves: they lie over it, newest on top.
+   The region itself takes no pointer; each toast does. A tone is its icon and its word, its colour
+   the stripe and the icon's alone. */
+.toast-region {
+  --toast-anchor: var(--nav-height);
+  position: fixed;
+  top: calc(var(--toast-anchor) + var(--space-100));
+  right: var(--space-200);
+  z-index: var(--z-toast);
+  width: var(--toast-width);
+  pointer-events: none;
+}
+
+.toast-stack {
+  max-height: calc(100dvh - var(--toast-anchor) - 2 * var(--space-100));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.toast-region-dialog .toast-stack {
+  max-height: calc(var(--toast-end) - var(--toast-anchor) - 2 * var(--space-100));
+}
+
+.toast-list {
+  display: grid;
+  gap: var(--space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toast {
+  --toast-tone: var(--border-control);
+  display: grid;
+  gap: var(--space-075);
+  min-width: 0;
+  padding: var(--space-100) var(--space-150) var(--space-150);
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 4px solid var(--toast-tone);
+  border-radius: var(--radius-m);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  animation: toast-in var(--duration-normal) ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-100)));
+  }
+}
+
+.toast-success,
+.notice-tone-success {
+  --toast-tone: var(--lozenge-success-text);
+}
+
+.toast-notice,
+.notice-tone-notice {
+  --toast-tone: var(--lozenge-information-text);
+}
+
+.toast-warning,
+.notice-tone-warning {
+  --toast-tone: var(--lozenge-warning-text);
+}
+
+.toast-error,
+.notice-tone-error {
+  --toast-tone: var(--lozenge-danger-text);
+}
+
+.toast-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-050) var(--space-100);
+  min-width: 0;
+}
+
+.notice-tone {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-050);
+  font-weight: var(--font-weight-semibold);
+}
+
+.notice-tone .icon {
+  color: var(--toast-tone);
+}
+
+.toast-project {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
+.toast-dismiss {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.toast-dismiss:hover {
+  background: var(--surface-hovered);
+  color: var(--text-primary);
+}
+
+.toast-words,
+.toast-link,
+.notice-detail {
+  margin: 0;
+}
+
+.notice-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-050) var(--space-100);
+}
+
+.notice-daemon {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.toast-more {
+  justify-self: end;
+  pointer-events: auto;
+}
+
+@media (max-width: 36rem) {
+  .toast-region {
+    left: var(--space-100);
+    right: var(--space-100);
+    width: auto;
+  }
+}
+
+/* The header's list of this tab's acts: a bell at the row's end, its unread count beside it (hidden
+   from speech: the button's name says it), and the panel hanging under it as the config notes hang. */
+.notifications {
+  position: relative;
+  flex: none;
+}
+
+.app-header .notifications-button {
+  gap: var(--space-050);
+  padding: 0 var(--space-075);
+}
+
+.notifications-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--lozenge-height);
+  padding: 0 var(--space-050);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.notifications-panel {
+  position: absolute;
+  top: calc(100% + var(--space-050));
+  right: 0;
+  z-index: var(--z-header);
+  display: grid;
+  gap: var(--space-150);
+  width: min(28rem, calc(100vw - 2 * var(--space-200)));
+  max-height: 70vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-150);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text-primary);
+}
+
+.notifications-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-100);
+}
+
+.notifications-title {
+  margin: 0;
+  font-size: var(--font-size-heading-s);
+  line-height: var(--line-height-heading-s);
+}
+
+.notifications-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notifications-row {
+  display: grid;
+  gap: var(--space-050);
+  min-width: 0;
+  padding: var(--space-100) 0;
+  border-top: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.notifications-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-050) var(--space-100);
+  margin: 0;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
+.notifications-row-words,
+.notifications-row-link {
+  margin: 0;
+}
+
+@media (max-width: 48rem) {
+  /* On a phone the panel spans the screen under the header, wherever its button wrapped to. */
+  .notifications-panel {
+    position: fixed;
+    top: auto;
+    left: var(--space-150);
+    right: var(--space-150);
+    width: auto;
+  }
 }

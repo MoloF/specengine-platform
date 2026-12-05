@@ -22,7 +22,7 @@ import { RevisionList } from "./RevisionList";
  * picks on an item with options: nothing is picked for them, a discrepancy's recommendation neither
  * (docs/features/plain-questions.md "Acceptance criteria", PQ12).
  */
-type Chosen = number | "working" | "answer" | null;
+export type Chosen = number | "working" | "answer" | null;
 
 /**
  * The picks Accept offers, in the radios' order, by structure, never kind (`round/drafts.ts`
@@ -30,7 +30,7 @@ type Chosen = number | "working" | "answer" | null;
  * answer or a price of another, so a question or a decision, never an update, a create or a
  * discrepancy (docs/features/question-accept-note.md "Description and interactions").
  */
-function picksOf(item: Proposal): readonly Exclude<Chosen, null>[] {
+export function picksOf(item: Proposal): readonly Exclude<Chosen, null>[] {
   const holds = item.working_answer !== null || item.price_of_other !== null;
   return answersOf(item).flatMap((offered): Exclude<Chosen, null>[] => {
     if (offered.pick === "option") {
@@ -41,12 +41,12 @@ function picksOf(item: Proposal): readonly Exclude<Chosen, null>[] {
 }
 
 /** The pick Accept opens on: on an item without options, its working answer, today's implicit choice; else none. */
-function openingPick(item: Proposal): Chosen {
+export function openingPick(item: Proposal): Chosen {
   return item.options.length === 0 && picksOf(item).includes("working") ? "working" : null;
 }
 
 /** The pick a revised item keeps: the working answer or an own answer while it still offers it; else the opening one, as an option pick clears. */
-function keptPick(chosen: Chosen, next: Proposal): Chosen {
+export function keptPick(chosen: Chosen, next: Proposal): Chosen {
   return (chosen === "working" || chosen === "answer") && picksOf(next).includes(chosen) ? chosen : openingPick(next);
 }
 
@@ -57,7 +57,7 @@ function keptPick(chosen: Chosen, next: Proposal): Chosen {
  * the owner keeps the revisions, else null (`docs/features/rev-discipline.md` "UI"), no `--canon`
  * from the UI; a reject with its reason.
  */
-function stageOf(kind: "accept" | "reject", option: number | null, answer: string | null, editorial: boolean, text: string): StageChoice {
+export function stageOf(kind: "accept" | "reject", option: number | null, answer: string | null, editorial: boolean, text: string): StageChoice {
   return kind === "accept"
     ? { decision: "approve", option, answer, canon: null, editorial: editorial ? true : null, note: text === "" ? null : text }
     : { decision: "reject", reason: text };
@@ -68,7 +68,7 @@ function stageOf(kind: "accept" | "reject", option: number | null, answer: strin
  * (docs/features/question-accept-note.md "Description and interactions"): its words and its one
  * button; without `onUse`, the hidden copy that keeps its place.
  */
-function NoteWarning({ buttonRef, pending = false, onUse }: { buttonRef?: Ref<HTMLButtonElement>; pending?: boolean; onUse?: () => void }) {
+export function NoteWarning({ buttonRef, pending = false, onUse }: { buttonRef?: Ref<HTMLButtonElement>; pending?: boolean; onUse?: () => void }) {
   const t = useTranslate();
   return (
     <>
@@ -92,15 +92,17 @@ function NotStaged({ id, proposal, kind, onCancel }: { id: string; proposal: Pro
   const wording = wordingOf(kind, id, t);
   return (
     <Dialog title={wording.title} onClose={onCancel} className="decision-dialog">
-      {/* A gist, agent text, as the lead draws it; the summary's line as before. */}
-      <p className="dialog-text">{proposal.gist === null ? (proposal.summary ?? proposal.target_id ?? proposal.kind ?? id) : <bdi>{shownSlot(proposal.gist)}</bdi>}</p>
-      <p className="dialog-text dialog-effect">{wording.effect}</p>
-      <div className="notice notice-not-served" role="status">
-        <p className="notice-title">
-          <Icon name="info" />
-          <span>{t("inbox.dialog.notBuilt")}</span>
-        </p>
-        <p>{t("inbox.dialog.notSent")}</p>
+      <div className="dialog-body">
+        {/* A gist, agent text, as the lead draws it; the summary's line as before. */}
+        <p className="dialog-text">{proposal.gist === null ? (proposal.summary ?? proposal.target_id ?? proposal.kind ?? id) : <bdi>{shownSlot(proposal.gist)}</bdi>}</p>
+        <p className="dialog-text dialog-effect">{wording.effect}</p>
+        <div className="notice notice-not-served" role="status">
+          <p className="notice-title">
+            <Icon name="info" />
+            <span>{t("inbox.dialog.notBuilt")}</span>
+          </p>
+          <p>{t("inbox.dialog.notSent")}</p>
+        </div>
       </div>
       <div className="dialog-actions">
         <Button data-autofocus="" onClick={onCancel}>
@@ -202,6 +204,8 @@ function StageDialog({
   const [quiet, setQuiet] = useState(false);
   const inFlight = useRef(false);
   const form = useRef<HTMLFormElement>(null);
+  /** The form's ID: Accept or Reject stands in the action row, outside the scrolling body, and names it. */
+  const formId = useId();
   const textArea = useRef<HTMLTextAreaElement>(null);
 
   if (!pending && proposal.updated_at !== shown.updated_at) {
@@ -303,231 +307,234 @@ function StageDialog({
 
   return (
     <Dialog title={wording.title} onClose={cancel} className="decision-dialog">
-      {changed && (
-        // A new alert for each revision, so a second one is spoken too.
-        <div key={shown.updated_at} className="notice" role="alert">
-          <p className="notice-title">
-            <Icon name="alert" />
-            <span>{t("inbox.dialog.changed")}</span>
-          </p>
-          <p>{t("inbox.dialog.changedText")}</p>
-        </div>
-      )}
-      {shown.gist === null ? (
-        <p className="dialog-text">{shown.summary ?? shown.target_id ?? shown.kind ?? id}</p>
-      ) : (
-        <ItemLead gist={shown.gist} matters={shown.matters} />
-      )}
-      <p className="dialog-text dialog-effect">{wording.effect}</p>
-      {shown.interpretation !== null && (
-        // Whatever its kind: the key alone says the change carries a decision.
-        <p className="dialog-text">
-          {fill(t("inbox.dialog.interprets", { decision: slot("decision") }), {
-            decision: (
-              <span className="mono">
-                <bdi>{shownSlot(shown.interpretation.decision)}</bdi>
-              </span>
-            ),
-          })}
-        </p>
-      )}
-      {shown.staged_at !== null && (
-        <p className="dialog-text">
-          {fill(t("inbox.dialog.replaces", { at: slot("at") }), { at: <time dateTime={shown.staged_at}>{shown.staged_at}</time> })}
-        </p>
-      )}
-      <form
-        ref={form}
-        className="decision-form"
-        noValidate
-        aria-busy={pending}
-        onSubmit={(event) => {
-          void submit(event);
-        }}
-      >
-        {picks.length > 0 && (
-          <fieldset className="option-choice">
-            <legend>{hasOptions ? t("inbox.dialog.option") : fill(t("round.answerLegend", { id: slot("id") }), { id: <span className="sr-only">{id}</span> })}</legend>
-            {shown.options.map((choice, index) => (
-              <label key={`${String(index)}-${choice.label}`} className="option-radio">
-                <input
-                  type="radio"
-                  name="option"
-                  value={index}
-                  checked={chosen === index}
-                  onChange={() => {
-                    setChosen(index);
-                  }}
-                  data-autofocus={chosen === index || (chosen === null && index === 0) ? "" : undefined}
-                />
-                <span className="option-radio-body">
-                  <span className="option-radio-label">
-                    {/* The index as `spec approve --option` and the terminal's review line write it. */}
-                    <span className="mono">[{index}]</span> <bdi>{shownSlot(choice.label)}</bdi>
-                    {index === shown.recommendation && <RecommendedMark author={shown.author} />}
-                  </span>
-                  <span className="option-radio-detail">{choice.effect}</span>
-                  <span className="option-radio-detail">{t("inbox.price", { price: choice.price })}</span>
-                </span>
-              </label>
-            ))}
-            {picks.includes("working") && shown.working_answer !== null && (
-              <label className="option-radio">
-                <input
-                  type="radio"
-                  name="option"
-                  value="working"
-                  checked={chosen === "working"}
-                  onChange={() => {
-                    setChosen("working");
-                  }}
-                  data-autofocus={hasOptions && chosen === "working" ? "" : undefined}
-                />
-                <span className="option-radio-body">
-                  <span className="option-radio-label">{t("round.takeWorking")}</span>
-                  <span className="option-radio-detail">
-                    <bdi>{shownText(shown.working_answer)}</bdi>
-                  </span>
-                </span>
-              </label>
-            )}
-            {takesOwn && (
-              <label className="option-radio">
-                <input
-                  type="radio"
-                  name="option"
-                  value="answer"
-                  checked={chosen === "answer"}
-                  onChange={() => {
-                    setChosen("answer");
-                  }}
-                  data-autofocus={hasOptions && chosen === "answer" ? "" : undefined}
-                />
-                <span className="option-radio-body">
-                  <span className="option-radio-label">{t("inbox.dialog.ownAnswer")}</span>
-                </span>
-              </label>
-            )}
-          </fieldset>
-        )}
-        {chosen === "answer" && (
-          <OwnAnswerText value={answer} fieldRef={answerField} readOnly={pending} stop={showAnswerMissing ? t("inbox.dialog.writeAnswer") : null} onChange={setAnswer} />
-        )}
-        {shown.gist !== null && (
-          <AskedFold>
-            {shown.summary !== null && <AskedText text={shown.summary} />}
-            {shown.working_answer !== null && !recordsWorking && (
-              <div className="round-part">
-                <p className="round-label">{t("round.workingAnswer")}</p>
-                <AskedText text={shown.working_answer} />
-              </div>
-            )}
-            {shown.price_of_other !== null && (
-              <div className="round-part">
-                <p className="round-label">{t("round.priceOfOther")}</p>
-                <AskedText text={shown.price_of_other} />
-              </div>
-            )}
-          </AskedFold>
-        )}
-        {kind === "accept" && picks.length === 0 && <p className="dialog-text">{t("inbox.dialog.noOptions")}</p>}
-        {raised !== null && (
-          <div className="editorial-choice">
-            <input
-              id={editorialId}
-              type="checkbox"
-              checked={editorial}
-              aria-describedby={editorialHintId}
-              onChange={(event) => {
-                setEditorial(event.target.checked);
-              }}
-            />
-            <div className="editorial-body">
-              <label htmlFor={editorialId} className="option-radio-label">
-                {t("inbox.dialog.editorial")}
-              </label>
-              <div id={editorialHintId} className="option-radio-detail">
-                <p>{raised.some(isRefused) ? t("inbox.dialog.uncheckedRefused") : t("inbox.dialog.unchecked")}</p>
-                <RevisionList entries={raised} />
-                <p>{t("inbox.dialog.checked")}</p>
-              </div>
-            </div>
+      <div className="dialog-body">
+        {changed && (
+          // A new alert for each revision, so a second one is spoken too.
+          <div key={shown.updated_at} className="notice" role="alert">
+            <p className="notice-title">
+              <Icon name="alert" />
+              <span>{t("inbox.dialog.changed")}</span>
+            </p>
+            <p>{t("inbox.dialog.changedText")}</p>
           </div>
         )}
-        <label className="field-label" htmlFor={textId}>
-          {takesOwn ? t("inbox.decision.accept.noteField") : wording.field}
-        </label>
-        <textarea
-          id={textId}
-          ref={textArea}
-          className="field"
-          rows={3}
-          value={text}
-          readOnly={pending}
-          aria-required={wording.required}
-          aria-invalid={showMissing}
-          aria-describedby={describedBy === "" ? undefined : describedBy}
-          data-autofocus={hasOptions ? undefined : ""}
-          onChange={(event) => {
-            setText(event.target.value);
-            setWarned(false);
+        {shown.gist === null ? (
+          <p className="dialog-text">{shown.summary ?? shown.target_id ?? shown.kind ?? id}</p>
+        ) : (
+          <ItemLead gist={shown.gist} matters={shown.matters} />
+        )}
+        <p className="dialog-text dialog-effect">{wording.effect}</p>
+        {shown.interpretation !== null && (
+          // Whatever its kind: the key alone says the change carries a decision.
+          <p className="dialog-text">
+            {fill(t("inbox.dialog.interprets", { decision: slot("decision") }), {
+              decision: (
+                <span className="mono">
+                  <bdi>{shownSlot(shown.interpretation.decision)}</bdi>
+                </span>
+              ),
+            })}
+          </p>
+        )}
+        {shown.staged_at !== null && (
+          <p className="dialog-text">
+            {fill(t("inbox.dialog.replaces", { at: slot("at") }), { at: <time dateTime={shown.staged_at}>{shown.staged_at}</time> })}
+          </p>
+        )}
+        <form
+          ref={form}
+          id={formId}
+          className="decision-form"
+          noValidate
+          aria-busy={pending}
+          onSubmit={(event) => {
+            void submit(event);
           }}
-          onBlur={() => {
-            setQuiet(false);
-          }}
-        />
-        {takesOwn && (
-          // The note's hint and its warning share one cell, sized for the larger, so the warning's
-          // coming moves neither the fields nor the actions
-          // (docs/features/question-accept-note.md "Acceptance criteria", QA10); the live region
-          // stands empty until the warning does.
-          <div className="note-guide">
-            <p id={noteHintId} className={notAnAnswer ? "card-field-hint note-guide-off" : "card-field-hint"}>
-              {t("inbox.decision.accept.noteHint")}
-            </p>
-            <div className="notice note-guide-off" aria-hidden="true" inert>
-              <NoteWarning />
-            </div>
-            <div role="status">
-              {notAnAnswer && (
-                <div className="notice">
-                  <NoteWarning buttonRef={noteButton} pending={pending} onUse={noteAsAnswer} />
+        >
+          {picks.length > 0 && (
+            <fieldset className="option-choice">
+              <legend>{hasOptions ? t("inbox.dialog.option") : fill(t("round.answerLegend", { id: slot("id") }), { id: <span className="sr-only">{id}</span> })}</legend>
+              {shown.options.map((choice, index) => (
+                <label key={`${String(index)}-${choice.label}`} className="option-radio">
+                  <input
+                    type="radio"
+                    name="option"
+                    value={index}
+                    checked={chosen === index}
+                    onChange={() => {
+                      setChosen(index);
+                    }}
+                    data-autofocus={chosen === index || (chosen === null && index === 0) ? "" : undefined}
+                  />
+                  <span className="option-radio-body">
+                    <span className="option-radio-label">
+                      {/* The index as `spec approve --option` and the terminal's review line write it. */}
+                      <span className="mono">[{index}]</span> <bdi>{shownSlot(choice.label)}</bdi>
+                      {index === shown.recommendation && <RecommendedMark author={shown.author} />}
+                    </span>
+                    <span className="option-radio-detail">{choice.effect}</span>
+                    <span className="option-radio-detail">{t("inbox.price", { price: choice.price })}</span>
+                  </span>
+                </label>
+              ))}
+              {picks.includes("working") && shown.working_answer !== null && (
+                <label className="option-radio">
+                  <input
+                    type="radio"
+                    name="option"
+                    value="working"
+                    checked={chosen === "working"}
+                    onChange={() => {
+                      setChosen("working");
+                    }}
+                    data-autofocus={hasOptions && chosen === "working" ? "" : undefined}
+                  />
+                  <span className="option-radio-body">
+                    <span className="option-radio-label">{t("round.takeWorking")}</span>
+                    <span className="option-radio-detail">
+                      <bdi>{shownText(shown.working_answer)}</bdi>
+                    </span>
+                  </span>
+                </label>
+              )}
+              {takesOwn && (
+                <label className="option-radio">
+                  <input
+                    type="radio"
+                    name="option"
+                    value="answer"
+                    checked={chosen === "answer"}
+                    onChange={() => {
+                      setChosen("answer");
+                    }}
+                    data-autofocus={hasOptions && chosen === "answer" ? "" : undefined}
+                  />
+                  <span className="option-radio-body">
+                    <span className="option-radio-label">{t("inbox.dialog.ownAnswer")}</span>
+                  </span>
+                </label>
+              )}
+            </fieldset>
+          )}
+          {chosen === "answer" && (
+            <OwnAnswerText value={answer} fieldRef={answerField} readOnly={pending} stop={showAnswerMissing ? t("inbox.dialog.writeAnswer") : null} onChange={setAnswer} />
+          )}
+          {shown.gist !== null && (
+            <AskedFold>
+              {shown.summary !== null && <AskedText text={shown.summary} />}
+              {shown.working_answer !== null && !recordsWorking && (
+                <div className="round-part">
+                  <p className="round-label">{t("round.workingAnswer")}</p>
+                  <AskedText text={shown.working_answer} />
                 </div>
               )}
+              {shown.price_of_other !== null && (
+                <div className="round-part">
+                  <p className="round-label">{t("round.priceOfOther")}</p>
+                  <AskedText text={shown.price_of_other} />
+                </div>
+              )}
+            </AskedFold>
+          )}
+          {kind === "accept" && picks.length === 0 && <p className="dialog-text">{t("inbox.dialog.noOptions")}</p>}
+          {raised !== null && (
+            <div className="editorial-choice">
+              <input
+                id={editorialId}
+                type="checkbox"
+                checked={editorial}
+                aria-describedby={editorialHintId}
+                onChange={(event) => {
+                  setEditorial(event.target.checked);
+                }}
+              />
+              <div className="editorial-body">
+                <label htmlFor={editorialId} className="option-radio-label">
+                  {t("inbox.dialog.editorial")}
+                </label>
+                <div id={editorialHintId} className="option-radio-detail">
+                  <p>{raised.some(isRefused) ? t("inbox.dialog.uncheckedRefused") : t("inbox.dialog.unchecked")}</p>
+                  <RevisionList entries={raised} />
+                  <p>{t("inbox.dialog.checked")}</p>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
-        {showMissing && (
-          <p id={missingId} className="field-error" role="alert">
-            {wording.missing}
-          </p>
-        )}
-        {refusal !== null && (
-          <div id={refusalId} className="refusal" role="alert">
-            <p className="refusal-title">
-              <Icon name="alert" />
-              <span>{t("inbox.dialog.refused")}</span>
+          )}
+          <label className="field-label" htmlFor={textId}>
+            {takesOwn ? t("inbox.decision.accept.noteField") : wording.field}
+          </label>
+          <textarea
+            id={textId}
+            ref={textArea}
+            className="field"
+            rows={3}
+            value={text}
+            readOnly={pending}
+            aria-required={wording.required}
+            aria-invalid={showMissing}
+            aria-describedby={describedBy === "" ? undefined : describedBy}
+            data-autofocus={hasOptions ? undefined : ""}
+            onChange={(event) => {
+              setText(event.target.value);
+              setWarned(false);
+            }}
+            onBlur={() => {
+              setQuiet(false);
+            }}
+          />
+          {takesOwn && (
+            // The note's hint and its warning share one cell, sized for the larger, so the warning's
+            // coming moves neither the fields nor the actions
+            // (docs/features/question-accept-note.md "Acceptance criteria", QA10); the live region
+            // stands empty until the warning does.
+            <div className="note-guide">
+              <p id={noteHintId} className={notAnAnswer ? "card-field-hint note-guide-off" : "card-field-hint"}>
+                {t("inbox.decision.accept.noteHint")}
+              </p>
+              <div className="notice note-guide-off" aria-hidden="true" inert>
+                <NoteWarning />
+              </div>
+              <div role="status">
+                {notAnAnswer && (
+                  <div className="notice">
+                    <NoteWarning buttonRef={noteButton} pending={pending} onUse={noteAsAnswer} />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          {showMissing && (
+            <p id={missingId} className="field-error" role="alert">
+              {wording.missing}
             </p>
-            <p className="verbatim" lang="en">
-              {refusal}
+          )}
+          {refusal !== null && (
+            <div id={refusalId} className="refusal" role="alert">
+              <p className="refusal-title">
+                <Icon name="alert" />
+                <span>{t("inbox.dialog.refused")}</span>
+              </p>
+              <p className="verbatim" lang="en">
+                {refusal}
+              </p>
+            </div>
+          )}
+          {needsPick && (
+            <p id={pickFirstId} className="note">
+              <Icon name="info" />
+              <span>{t("inbox.lead.pickFirst")}</span>
             </p>
-          </div>
-        )}
-        {needsPick && (
-          <p id={pickFirstId} className="note">
-            <Icon name="info" />
-            <span>{t("inbox.lead.pickFirst")}</span>
-          </p>
-        )}
-        <div className="dialog-actions">
-          <Button type="submit" appearance={kind === "reject" ? "danger" : "primary"} aria-disabled={pending || needsPick} aria-describedby={needsPick ? pickFirstId : undefined}>
-            {pending ? t("inbox.staging") : wording.submit}
-          </Button>
-          <Button aria-disabled={pending} onClick={cancel}>
-            {t("inbox.dialog.cancel")}
-          </Button>
-        </div>
-      </form>
+          )}
+        </form>
+      </div>
+      <div className="dialog-actions">
+        <Button type="submit" form={formId} appearance={kind === "reject" ? "danger" : "primary"} aria-disabled={pending || needsPick} aria-describedby={needsPick ? pickFirstId : undefined}>
+          {pending ? t("inbox.staging") : wording.submit}
+        </Button>
+        <Button aria-disabled={pending} onClick={cancel}>
+          {t("inbox.dialog.cancel")}
+        </Button>
+      </div>
     </Dialog>
   );
 }

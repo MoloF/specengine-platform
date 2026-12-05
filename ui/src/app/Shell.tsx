@@ -12,7 +12,7 @@ import type { DocumentsMemory, DocumentsState } from "../documents/DocumentsView
 import type { GraphMemory, GraphSettings } from "../graph/settings";
 import { HomeView } from "../overview/HomeView";
 import { InboxView } from "../inbox/InboxView";
-import { OutsideStageAlert } from "../inbox/OutsideStageAlert";
+import { outsideNotice } from "../inbox/outside";
 import { Palette } from "../palette/Palette";
 import { createRoundMemory } from "../round/memory";
 import type { RoadmapMemory, RoadmapTab } from "../roadmap/RoadmapView";
@@ -23,7 +23,9 @@ import { Announcer } from "../ui/announcer";
 import { focusables } from "../ui/Dialog";
 import { focusIsLost } from "../ui/focus";
 import { Icon } from "../ui/Icon";
+import { bindNotifications, notify } from "../ui/notify";
 import { ErrorPanel, Skeleton } from "../ui/states";
+import { ToastRegion } from "../ui/ToastRegion";
 import { useFocusLater } from "../ui/useFocusLater";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
 import { choosesByLogin, isDirection, landingHash, useWorkspaceChoice } from "../workspace/choice";
@@ -33,6 +35,7 @@ import { isJumpChord, JUMP_KEYSHORTCUTS } from "./chord";
 import { DataSource } from "./DataSource";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { NotificationsButton } from "./NotificationsButton";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { closeDoc, forgetDoc, openDocFrom, pushHash, replaceHash, useHash } from "./location";
 import { ALL_SECTIONS, feedHash, guideRefOf, homeHash, mentionsHash, navOf, parseHash, sectionHash, type Route } from "./routes";
@@ -334,9 +337,24 @@ export function Shell({ scenario }: { scenario: string | null }) {
   const routeProject = projectOf(route);
   /** The route's project once the daemon has named it among its projects. */
   const shownProject = routeProject !== null && projects.data?.some((project) => project.slug === routeProject) === true ? routeProject : null;
-  // The shown project's live queue; a stage it says changed outside this tab is an alert above the
-  // view (docs/canon/decision-staging.md "UI").
+  // The shown project's live queue; a stage it says changed outside this tab is a sticky warning toast
+  // on every screen (docs/canon/decision-staging.md "UI"; docs/features/ui-notifications.md "Description and interactions", 6).
   const live = useLiveQueue(shownProject);
+  const outsideChange = live.outside;
+  /**
+   * The last change raised, by project and sequence number (a tail numbers its own project's events):
+   * coming back to the project hands the same one over again, never raised twice; another project's
+   * change of the same number is raised.
+   */
+  const outsideRaised = useRef<string | null>(null);
+  useEffect(() => {
+    const key = outsideChange === null ? null : `${outsideChange.project}/${String(outsideChange.seq)}`;
+    if (outsideChange === null || key === outsideRaised.current) {
+      return;
+    }
+    outsideRaised.current = key;
+    notify(outsideNotice(outsideChange));
+  }, [outsideChange]);
   const navProject = routeProject ?? firstProject;
   // The nav's project's workspaces and modules (docs/features/workspaces.md "The UI"): a config
   // read, no turn; while it is out the nav is a skeleton, and failed it lists every section.
@@ -348,6 +366,12 @@ export function Shell({ scenario }: { scenario: string | null }) {
   // served default.
   const identity = useIdentity();
   const identityFailure = useRetainedFailure(identity.error, identity.isFetching);
+  // The list of this tab's acts is the login's: stored once the identity says whose (a local daemon's
+  // none); until then, or failed, kept for the page (docs/features/ui-notifications.md "Data").
+  const listLogin = identity.data === undefined ? undefined : identity.data.login;
+  useEffect(() => {
+    bindNotifications(listLogin);
+  }, [listLogin]);
   const identityPending = identity.data === undefined && identityFailure === null;
   /** The workspaces document the lens is chosen over: none while the login it is chosen for is out and could change it. */
   const lens = identityPending && workspaces.data !== undefined && choosesByLogin(workspaces.data) ? undefined : workspaces.data;
@@ -765,7 +789,7 @@ export function Shell({ scenario }: { scenario: string | null }) {
   } else if (route.section === "health") {
     view = <HealthView key={route.project} project={route.project} />;
   } else {
-    view = <QuestionsView key={route.project} project={route.project} memory={roundMemory} />;
+    view = <QuestionsView key={route.project} project={route.project} memory={roundMemory} proposal={route.proposal ?? null} />;
   }
 
   return (
@@ -826,6 +850,7 @@ export function Shell({ scenario }: { scenario: string | null }) {
             <Icon name="keyboard" />
             <span className="header-button-label">{t("app.shortcutsButton")}</span>
           </button>
+          <NotificationsButton project={routeProject} />
         </header>
         <div className="app-body">
           <nav ref={navRef} className="app-nav" aria-label={t("app.navLabel")} aria-busy={navPending ? true : undefined}>
@@ -856,17 +881,6 @@ export function Shell({ scenario }: { scenario: string | null }) {
           <main id="main" ref={main} tabIndex={-1} className="app-main">
             {/* A hub's push status, above the view, no control (docs/features/hub-git.md "Status and the screen"). */}
             {shownProject !== null && <SyncLine key={shownProject} project={shownProject} />}
-            {live.outside !== null && (
-              // A new alert per change, so each is spoken.
-              <OutsideStageAlert
-                key={live.outside.seq}
-                change={live.outside}
-                onDismiss={() => {
-                  live.dismiss();
-                  focusLater(() => main.current);
-                }}
-              />
-            )}
             {/* The module bar on the Spec tree alone, outside the view, so a root naming nothing leaves it (docs/features/workspaces.md "The UI"); Flow's is in its places pane. */}
             {shownProject !== null && <ModuleBar modules={routeModules} chosen={choice.module} onChoose={choice.chooseModule} />}
             <ErrorBoundary key={viewKey} fallback={(error, reset) => <ViewFailure error={error} onRetry={reset} />}>
@@ -874,6 +888,8 @@ export function Shell({ scenario }: { scenario: string | null }) {
             </ErrorBoundary>
           </main>
         </div>
+        {/* Outside the app's root beside the live regions: no dialog makes it inert (docs/features/ui-notifications.md "Description and interactions", 1). */}
+        <ToastRegion project={routeProject} />
         {/* After the view, so it mounts over any dialog of the view in the same commit (DM-10). */}
         {docShown && (
           <DocModal key={`${routeProject}/${shownDoc}`} project={routeProject} docRef={shownDoc} pending={writing} insideOpen={insideOpen} onInside={setInsideOpen} historyOpen={historyOpen} onHistory={setHistoryOpen} onClose={closeDoc} />

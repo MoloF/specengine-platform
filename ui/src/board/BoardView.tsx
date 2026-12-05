@@ -1,20 +1,20 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { apiErrorOf } from "../api/client";
 import { useCard, useCards, useCardWrite, useCardWriting, useTrace } from "../api/queries";
-import type { Card, CardAllowed, CardFlow, CardMoveBody, CardRow, CardWrite } from "../api/types";
+import type { ApiError, Card, CardAllowed, CardFlow, CardMoveBody, CardRow, CardWrite } from "../api/types";
 import { pushHash, replaceHash } from "../app/location";
 import { RegionBoundary } from "../app/RegionBoundary";
 import { sectionHash } from "../app/routes";
 import { aboutOf } from "../app/sections";
 import { useOpenShortcuts } from "../app/shortcuts";
 import { useTranslate } from "../i18n";
-import { useAnnounce } from "../ui/announcer";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { focusIsLost } from "../ui/focus";
 import { Icon } from "../ui/Icon";
 import { hasModifier, hotkeyOf, isTextField, letterOf } from "../ui/keys";
 import { Lozenge } from "../ui/Lozenge";
+import { notify, refusalOf, toneOf, type Said as Words } from "../ui/notify";
 import { ErrorPanel, Skeleton } from "../ui/states";
 import { TabPanel, Tabs } from "../ui/Tabs";
 import { shownSlot } from "../ui/text";
@@ -22,6 +22,8 @@ import { useFocusLater } from "../ui/useFocusLater";
 import { useRetainedFailure } from "../ui/useRetainedFailure";
 import { useRetryFocus } from "../ui/useRetryFocus";
 import { useViewTop } from "../ui/useViewTop";
+import { pastedValue } from "../ui/idText";
+import { useMedia } from "../ui/useMedia";
 import { actingName, isActingLine, useActing, useAllowed, useHubLogin } from "./acting";
 import { BoardCard, type CardActions } from "./BoardCard";
 import { BoardColumn, BoardColumnHeader } from "./BoardColumn";
@@ -29,6 +31,7 @@ import { statusLook } from "./category";
 import { CardActDialog, moveChoicesOf, type BoardChoice, type OpenDialog, type Said } from "./CardActs";
 import { CardModal } from "./CardModal";
 import { CardView, isCard, titleLinks, titleOf, type CardAction, type CardLinks } from "./CardPanel";
+import { columnKeyOf, recallColumns, rememberColumns, servedColumns } from "./columns";
 import { useToday } from "./due";
 import {
   ANY,
@@ -38,6 +41,7 @@ import {
   COLUMN_SHOWN,
   disciplineChoices,
   dropMove,
+  finds,
   flowTitleOf,
   matchesFilters,
   NO_FILTERS,
@@ -83,18 +87,14 @@ interface OpenMenu {
   place: MenuPlace;
 }
 
-/** A refused move: the daemon's reason; `count` a new alert for each; said where the move was made. */
-interface Refusal {
-  message: string;
-  count: number;
-  place: MenuPlace;
-}
-
 /** A card written, its re-read settled: focus goes to it once the board shows it in that column. */
 interface Followed {
   id: string;
   column: string;
 }
+
+/** The width under which the Board's columns stack and its header row is not drawn (app.css). */
+const NARROW_BOARD = "(max-width: 36rem)";
 
 /** No child: a tile counts nothing. */
 const NO_ROLLUP: Rollup = { children: [], returned: 0 };
@@ -273,7 +273,6 @@ export function BoardView({
 }) {
   const t = useTranslate();
   const openShortcuts = useOpenShortcuts();
-  const announce = useAnnounce();
   const focusLater = useFocusLater();
   const titleId = useId();
   const actingId = useId();
@@ -281,6 +280,7 @@ export function BoardView({
   const cancelledId = useId();
   const lanesId = useId();
   const levelId = useId();
+  const findId = useId();
   const tabsBase = useId();
   const headBase = useId();
   const [remembered] = useState(() => memory.recall(project));
@@ -289,6 +289,16 @@ export function BoardView({
   const [withCancelled, setWithCancelled] = useState(remembered?.withCancelled ?? false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(remembered?.collapsed ?? []));
   const [laneMode, setLaneMode] = useState<LaneMode>(() => recallLaneMode(project));
+  /**
+   * The columns collapsed, by `<flow>/<column>` key: the viewer's per project, stored, so they stay
+   * through a reload and a tab switch (docs/features/ui-ergonomics.md "Description and interactions", 4).
+   */
+  const [foldedColumns, setFoldedColumns] = useState<ReadonlySet<string>>(() => new Set(recallColumns(project)));
+  /**
+   * Under 36rem the columns stack and the header row, where each toggle stands, is not drawn: a
+   * stored collapse is not applied there, so no column empties with no way back; the choice stays stored.
+   */
+  const narrow = useMedia(NARROW_BOARD);
   /** Show: every card, the tasks without a parent, or the subtasks; stored per viewer and project, as the lane mode is. */
   const [level, setLevel] = useState<BoardLevel>(() => recallLevel(project));
   /** Show all flows was pressed for this visit, under the workspace `shownFor` names. */
@@ -307,13 +317,10 @@ export function BoardView({
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   /** Where the open dialog was asked from: one over the modal goes with it. */
   const [dialogPlace, setDialogPlace] = useState<MenuPlace>("board");
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  /** What a write made in the modal said, shown in it, the board being inert beneath: the daemon's line on the acting name, its notes. */
+  /** The daemon's line on the acting name a write in the modal drew, said in it, the board being inert beneath. */
   const [modalLine, setModalLine] = useState<string | null>(null);
-  const [modalNotes, setModalNotes] = useState<readonly string[]>([]);
   /** The daemon's line on the acting name, shown under its field until the name changes or a write goes through. */
   const [actingLine, setActingLine] = useState<string | null>(null);
-  const [writeNotes, setWriteNotes] = useState<readonly string[]>([]);
   /** The list's notes as last dismissed: they stay gone until the daemon says something else. */
   const [notesDismissed, setNotesDismissed] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -328,15 +335,11 @@ export function BoardView({
   if (shownId !== cardId && !writing) {
     setShownId(cardId);
   }
-  /** The card the modal's own state belongs to: another card, or none, takes its refusal, lines, notes, menu and dialog away. */
+  /** The card the modal's own state belongs to: another card, or none, takes its line, menu and dialog away. */
   const [modalStateFor, setModalStateFor] = useState(shownId);
   if (modalStateFor !== shownId) {
     setModalStateFor(shownId);
     setModalLine(null);
-    setModalNotes([]);
-    if (refusal?.place === "modal") {
-      setRefusal(null);
-    }
     if (menu?.place === "modal") {
       setMenu(null);
     }
@@ -356,12 +359,18 @@ export function BoardView({
   const latest = useRef<Pick<CardActions, "onOpen" | "onMove"> | null>(null);
   const moving = useRef(false);
   const menuWasOpen = useRef(false);
-  const refusals = useRef(0);
   const failedBefore = useRef(false);
   /** This board pushed the modal's history entry: closing goes back, else it replaces. */
   const pushed = useRef(false);
   /** The tile the modal was opened from: focus goes back to it, wherever it stands then. */
   const openedFrom = useRef<string | null>(null);
+  /**
+   * The column the tile stood in when its own modal opened: on close focus goes back to it, never
+   * scrolling, only while it stands there still, else to the heading, so the board keeps its scroll
+   * (docs/features/ui-ergonomics.md "Acceptance criteria", UE3). Null for a modal reached by URL or
+   * from another tile's line: focus returns as before.
+   */
+  const openedColumn = useRef<string | null>(null);
   const lastShown = useRef<string | null>(shownId);
 
   useViewTop(view, "board-top");
@@ -443,13 +452,19 @@ export function BoardView({
   const headCells = useMemo(() => (tab === undefined ? [] : cellsOf(tab, heads, visible)), [tab, heads, visible]);
   const wholeCells = useMemo(() => (tab === undefined ? [] : cellsOf(tab, heads, all)), [tab, heads, all]);
   const lanes = useMemo(() => (tab === undefined ? [] : swimlanesOf(tab, heads, visible, laneMode, all)), [tab, heads, visible, laneMode, all]);
+  /** Whether a column of the shown tab is collapsed: a column of its flow, never "Not in the flow". */
+  const isFolded = useCallback((column: string | null) => !narrow && tab !== undefined && column !== null && foldedColumns.has(columnKeyOf(tab.name, column)), [narrow, tab, foldedColumns]);
   const shownLanes = useMemo(
     () =>
       lanes.map((lane) => ({
         ...lane,
-        cells: lane.cells.map((cell) => ({ ...cell, rows: collapsed.has(lane.key) ? [] : expanded.has(cell.key) ? cell.rows : cell.rows.slice(0, COLUMN_SHOWN) })),
+        cells: lane.cells.map((cell) => ({
+          ...cell,
+          // A collapsed lane or column draws no tile, so the arrow keys pass it by; its count stands.
+          rows: collapsed.has(lane.key) || isFolded(cell.column) ? [] : expanded.has(cell.key) ? cell.rows : cell.rows.slice(0, COLUMN_SHOWN),
+        })),
       })),
-    [lanes, expanded, collapsed],
+    [lanes, expanded, collapsed, isFolded],
   );
   const order = useMemo(() => shownLanes.flatMap((lane) => lane.cells.flatMap((cell) => cell.rows)), [shownLanes]);
   const rovingId = order.find((row) => row.id === roving)?.id ?? order.find((row) => row.id === cardId)?.id ?? order[0]?.id ?? null;
@@ -489,6 +504,36 @@ export function BoardView({
     return openRows(wholeCells.find((cell) => cell.column === column)?.rows ?? []);
   }
 
+  /** A column's title in the flow that holds it; one the flow no longer lists raw. */
+  function columnTitleOf(holder: CardFlow | undefined, column: string): string {
+    return holder?.columns.find((candidate) => candidate.id === column)?.title ?? column;
+  }
+
+  /** Whether a written card lands in a collapsed column of the tab shown: no tile draws it, so its outcome is a toast. */
+  function landsFolded({ flow: landedFlow, column }: Pick<CardWrite, "flow" | "column">): boolean {
+    return tab !== undefined && landedFlow === tab.name && column !== null && isFolded(column);
+  }
+
+  /**
+   * A write's outcome (docs/features/ui-notifications.md "Description and interactions", 6, rows 9 to
+   * 11): listed only while its tile shows it; a toast linking the card when it landed in a collapsed
+   * column, or with the daemon's notes, in Details.
+   */
+  function tell(answer: CardWrite, words: Words, card: string | null, folded: boolean) {
+    const notes = answer.notes;
+    notify({ project, words: [words], tone: toneOf({ refused: false, notes }), toast: folded || notes.length > 0, daemon: notes, link: card === null ? null : sectionHash(project, "board", card) });
+  }
+
+  /** A write refused outside its dialog's form: an error toast in the daemon's words, linking the card. */
+  function refusedOn(card: string, answer: ApiError) {
+    notify({ project, ...refusalOf(answer, [{ key: "board.view.refused" }]), tone: "error", toast: true, link: sectionHash(project, "board", card) });
+  }
+
+  /** A line on the acting name, said under its field: listed, not spoken twice. */
+  function actingRefused(card: string | null, answer: ApiError) {
+    notify({ project, words: [{ key: "board.view.refused" }], daemon: [answer.message], tone: "error", toast: false, silent: true, link: card === null ? null : sectionHash(project, "board", card) });
+  }
+
   /** Where a written card landed, for focus; a 200 always names it. Called once its re-read has settled. */
   function follow({ id, column }: CardWrite) {
     if (id !== null && column !== null) {
@@ -516,6 +561,13 @@ export function BoardView({
     if (cards.isFetching) {
       return;
     }
+    // Written into a collapsed column of this board: no tile to take focus, so the heading takes it; its toast says where it went.
+    const landed = element === undefined ? all.find((row) => row.id === wanted.id) : undefined;
+    if (landed !== undefined && tab !== undefined && landed.flow === tab.name && isFolded(wanted.column)) {
+      followed.current = null;
+      heading.current?.focus();
+      return;
+    }
     const cutOff = element === undefined ? lanes.flatMap((lane) => (collapsed.has(lane.key) ? [] : lane.cells)).find((cell) => cell.rows.some((row) => row.id === wanted.id)) : undefined;
     if (cutOff !== undefined && !expanded.has(cutOff.key)) {
       setExpanded((keys) => new Set(keys).add(cutOff.key));
@@ -527,22 +579,34 @@ export function BoardView({
     }
   }
 
-  // A closed modal gives focus back to the tile it was opened from, in its column now, else to the
-  // board's heading; a written card takes it once it landed; a menu gone with its card leaves focus
+  // A closed modal gives focus back to the tile it was opened from: still in the column it was opened
+  // from, without a scroll; moved or not drawn, to the board's heading, outside the scrolling region
+  // (UE3). One reached by URL or from another tile's line gives it to that tile in its column now,
+  // else the heading. A written card takes it once it landed; a menu gone with its card leaves focus
   // on a shown card.
   useEffect(() => {
     const was = lastShown.current;
     lastShown.current = shownId;
     if (was !== null && shownId === null) {
       const back = openedFrom.current ?? was;
+      const column = openedColumn.current;
       openedFrom.current = null;
+      openedColumn.current = null;
       pushed.current = false;
       // A tile taking focus takes the roving tab stop too.
-      (cardElement(back) ?? heading.current)?.focus();
+      const tile = cardElement(back);
+      if (column === null) {
+        (tile ?? heading.current)?.focus();
+      } else if (tile !== undefined && tile.dataset.column === column) {
+        tile.focus({ preventScroll: true });
+      } else {
+        heading.current?.focus();
+      }
     } else if (shownId !== was && shownId !== null && shownId !== openedInside) {
       // Another card named from outside the board (a link, Forward): its entry is not this board's to go back from.
       pushed.current = false;
       openedFrom.current = null;
+      openedColumn.current = null;
     }
     if (shownId === null) {
       takeFollowed();
@@ -567,7 +631,11 @@ export function BoardView({
       modalHeading()?.focus();
       return;
     }
-    openedFrom.current ??= from ?? id;
+    if (openedFrom.current === null) {
+      // Its own tile, where it stands now; a tile's line opening another card keeps today's return.
+      openedColumn.current = from === undefined ? (cardElement(id)?.dataset.column ?? null) : null;
+      openedFrom.current = from ?? id;
+    }
     setOpenedInside(id);
     pushed.current = true;
     pushHash(sectionHash(project, "board", id));
@@ -622,40 +690,38 @@ export function BoardView({
     setMenu(null);
   }
 
-  /** The one way a card moves: from a menu, from a drop. The answer says where it landed; the board reads again. */
-  async function move(row: CardRow, asked: Omit<CardMoveBody, "revision" | "as">, spoken: string | null, place: MenuPlace) {
+  /**
+   * The one way a card moves: from a menu, from a drop. The answer says where it landed; the board
+   * reads again. A tile still drawn shows it, so it is listed only; one landing in a collapsed column
+   * is a toast linking the card; a refusal an error toast, in the daemon's words.
+   */
+  async function move(row: CardRow, asked: Omit<CardMoveBody, "revision" | "as">, spoken: Words | null, place: MenuPlace) {
     if (moving.current) {
       return;
     }
     moving.current = true;
-    setRefusal(null);
     try {
       const answer = await write.mutateAsync({ write: "move", id: row.id, body: { ...asked, revision: row.revision, as: actingName(acting) } });
       setActingLine(null);
       setModalLine(null);
       if (place === "board") {
-        setWriteNotes(answer.notes);
         follow(answer);
-      } else {
-        setModalNotes(answer.notes);
       }
-      announce(spoken ?? t("board.said.moved", { id: row.id, column: columnTitleOf(flowOf(answer.flow ?? row.flow), answer.column ?? row.column) }));
+      const landed = { flow: answer.flow ?? row.flow, column: answer.column ?? row.column };
+      const folded = place === "board" && landsFolded(landed);
+      const column = columnTitleOf(flowOf(landed.flow), landed.column);
+      tell(answer, folded ? { key: "board.column.collapsedMove", values: { id: row.id, column } } : (spoken ?? { key: "board.said.moved", values: { id: row.id, column } }), row.id, folded);
     } catch (error) {
       const answer = apiErrorOf(error);
       if (isActingLine(answer)) {
         (place === "modal" ? setModalLine : setActingLine)(answer.message);
+        actingRefused(row.id, answer);
       } else {
-        refusals.current += 1;
-        setRefusal({ message: answer.message, count: refusals.current, place });
+        refusedOn(row.id, answer);
       }
     } finally {
       moving.current = false;
     }
-  }
-
-  /** A column's title in the flow that holds it; one the flow no longer lists raw. */
-  function columnTitleOf(holder: CardFlow | undefined, column: string): string {
-    return holder?.columns.find((candidate) => candidate.id === column)?.title ?? column;
   }
 
   /** The cell a card is drawn in on this board, if it is. */
@@ -872,7 +938,6 @@ export function BoardView({
       },
       onFocus: setRoving,
       onDragStart: (row) => {
-        setRefusal(null);
         setDragged(row);
       },
       onDragEnd: () => {
@@ -901,6 +966,20 @@ export function BoardView({
     });
   }
 
+  /** A column collapsed or expanded, the choice stored for the project; a key naming no served column is dropped as it is written. */
+  function toggleColumn(column: string) {
+    if (tab === undefined) {
+      return;
+    }
+    const key = columnKeyOf(tab.name, column);
+    const next = new Set(foldedColumns);
+    if (!next.delete(key)) {
+      next.add(key);
+    }
+    setFoldedColumns(next);
+    rememberColumns(project, next, servedColumns(list?.flows ?? []));
+  }
+
   function chooseLanes(mode: LaneMode) {
     setLaneMode(mode);
     rememberLaneMode(project, mode);
@@ -919,28 +998,32 @@ export function BoardView({
 
   /** A dialog's write went through: the board has read again. `toCard`: focus goes to the card, else back to the dialog's trigger. */
   function written(answer: CardWrite, said: Said, toCard: boolean) {
-    setRefusal(null);
     setActingLine(null);
     setModalLine(null);
-    if (dialogPlace === "modal") {
-      setModalNotes(answer.notes);
-    } else {
-      setWriteNotes(answer.notes);
-    }
+    const folded = toCard && shownId === null && answer.id !== null && landsFolded(answer);
     if (toCard && shownId === null) {
       follow(answer);
     }
     closeDialog();
-    announce(said(answer.id ?? t("board.said.theCard")));
+    tell(answer, said(answer.id ?? { key: "board.said.theCard" }), answer.id, folded);
   }
 
-  /** A question or a decision raised on the card: nothing moved, nothing to follow; said in the live region. */
-  function raised(said: string) {
-    setRefusal(null);
+  /**
+   * A question or a decision raised on the card: nothing moved, nothing to follow; a toast linking the
+   * item stored. A split made on the board: its subtasks are drawn, so it is listed only.
+   */
+  function raised(said: Words, stored: string | null) {
+    const parent = dialog !== null && "card" in dialog ? dialog.card.id : null;
     setActingLine(null);
     setModalLine(null);
     closeDialog();
-    announce(said);
+    notify({
+      project,
+      words: [said],
+      tone: "success",
+      toast: stored !== null,
+      link: stored !== null ? sectionHash(project, "inbox", stored) : parent === null ? null : sectionHash(project, "board", parent),
+    });
   }
 
   /** An act of the card's modal: the Move menu at its button, or the act's dialog. */
@@ -996,7 +1079,6 @@ export function BoardView({
         flows={list?.flows ?? []}
         current={{ row: (id) => all.find((candidate) => candidate.id === id), card: currentCard }}
         clearOn={shownMark?.on ?? null}
-        t={t}
         onClose={closeDialog}
         onActingLine={dialogPlace === "modal" ? setModalLine : setActingLine}
         onWritten={written}
@@ -1021,24 +1103,45 @@ export function BoardView({
         />
       );
   } else {
-    const filtered = filters.discipline !== ANY || filters.assignee !== ANY;
+    const filtered = filters.discipline !== ANY || filters.assignee !== ANY || finds(filters);
     // A cell outside the flow takes the notes that name its cards; the rest lie over the board.
     const cellNotes = (cell: BoardColumnCell) => (cell.column !== null ? [] : list.notes.filter((note) => cell.rows.some((row) => noteNames(note, row.flow, row.column))));
     const placedNotes = new Set(lanes.flatMap((lane) => lane.cells.flatMap(cellNotes)));
     const listNotes = boardFailed ? [] : list.notes.filter((note) => !placedNotes.has(note));
     const listNotesKey = listNotes.join("\n");
+    const anyFolded = heads.some((head) => isFolded(head.column));
     const grid = (
       <div
         ref={board}
-        className={lanes.length === 1 && lanes[0]?.head.cut === "all" ? "board-grid board-grid-single" : "board-grid"}
+        className={[
+          "board-grid",
+          lanes.length === 1 && lanes[0]?.head.cut === "all" && "board-grid-single",
+          anyFolded && "board-grid-folded",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         role="group"
         aria-label={tabs.length > 1 ? t("board.view.boardOf", { name: flowTitleOf(tab.flow, tab.name) }) : t("board.view.title")}
-        style={{ "--board-columns": String(heads.length) } as CSSProperties}
+        style={
+          {
+            "--board-columns": String(heads.length),
+            // Each column's track by its token: a collapsed one narrow, the rest as the grid's own.
+            ...(anyFolded ? { "--board-template": heads.map((head) => (isFolded(head.column) ? "var(--board-column-collapsed)" : "var(--board-column-open)")).join(" ") } : {}),
+          } as CSSProperties
+        }
         onKeyDown={onBoardKeyDown}
       >
         <div ref={measureHead} className="board-head">
           {heads.map((head, index) => (
-            <BoardColumnHeader key={head.key} head={head} flow={flow} id={`${headBase}-head-${String(index)}`} count={headCells[index]?.count ?? 0} />
+            <BoardColumnHeader
+              key={head.key}
+              head={head}
+              flow={flow}
+              id={`${headBase}-head-${String(index)}`}
+              count={headCells[index]?.count ?? 0}
+              folded={isFolded(head.column)}
+              onToggle={head.column === null ? undefined : toggleColumn}
+            />
           ))}
         </div>
         {shownLanes.map((lane, laneIndex) => {
@@ -1067,6 +1170,7 @@ export function BoardView({
                   flow={flow}
                   labelledBy={lane.head.cut === "all" ? `${headBase}-head-${String(index)}` : `${headBase}-head-${String(index)} ${laneId}`}
                   collapsed={folded}
+                  folded={isFolded(cell.column)}
                   expanded={expanded.has(cell.key)}
                   dropping={dragged !== null}
                   dropAtEnd={dropAt?.cell === cell.key && dropAt.before === null}
@@ -1165,34 +1269,6 @@ export function BoardView({
               )}
             </div>
           )}
-          {refusal !== null && refusal.place === "board" && (
-            <div key={refusal.count} className="refusal board-notice" role="alert">
-              <p className="refusal-title">
-                <Icon name="alert" />
-                <span>{t("board.view.refused")}</span>
-              </p>
-              <p className="verbatim" lang="en">
-                {refusal.message}
-              </p>
-              <Dismiss
-                onDismiss={() => {
-                  setRefusal(null);
-                }}
-              />
-            </div>
-          )}
-          <div role="status">
-            {writeNotes.length > 0 && (
-              <div className="board-notice">
-                <Notes notes={writeNotes} label={t("board.view.writeNotes")} />
-                <Dismiss
-                  onDismiss={() => {
-                    setWriteNotes([]);
-                  }}
-                />
-              </div>
-            )}
-          </div>
         </div>
       </div>
     );
@@ -1251,6 +1327,32 @@ export function BoardView({
         <Icon name="cardNew" />
         <span>{t("board.view.newCard")}</span>
       </button>
+      <div className="board-tool board-find">
+        <label className="field-label" htmlFor={findId}>
+          {t("board.find")}
+        </label>
+        <input
+          id={findId}
+          className="field"
+          type="search"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={t("board.findHint")}
+          value={filters.find}
+          onChange={(event) => {
+            const find = event.target.value;
+            setFilters((current) => ({ ...current, find }));
+          }}
+          onPaste={(event) => {
+            // A pasted ID lands clean (docs/features/ui-ergonomics.md "Description and interactions", 5).
+            const find = pastedValue(event.currentTarget, event.clipboardData.getData("text"));
+            if (find !== null) {
+              event.preventDefault();
+              setFilters((current) => ({ ...current, find }));
+            }
+          }}
+        />
+      </div>
       <FilterSelect
         label={t("board.view.discipline")}
         value={filters.discipline}
@@ -1396,26 +1498,12 @@ export function BoardView({
               heading={heading}
               tools={tools}
               notices={
-                <>
-                  {refusal !== null && refusal.place === "modal" && (
-                    <div key={refusal.count} className="refusal" role="alert">
-                      <p className="refusal-title">
-                        <Icon name="alert" />
-                        <span>{t("board.view.refused")}</span>
-                      </p>
-                      <p className="verbatim" lang="en">
-                        {refusal.message}
-                      </p>
-                    </div>
-                  )}
-                  {modalLine !== null && (
-                    // The acting name's field is on the board, inert beneath: its line is said here.
-                    <p className="field-error" role="alert" lang="en">
-                      {modalLine}
-                    </p>
-                  )}
-                  <div role="status">{modalNotes.length > 0 && <Notes notes={modalNotes} label={t("board.view.writeNotes")} />}</div>
-                </>
+                modalLine !== null && (
+                  // The acting name's field is on the board, inert beneath: its line is said here.
+                  <p className="field-error" role="alert" lang="en">
+                    {modalLine}
+                  </p>
+                )
               }
               project={project}
               id={shownId}
