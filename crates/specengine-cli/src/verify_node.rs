@@ -150,6 +150,7 @@ pub(crate) fn verify_node(
                 input: &input,
                 lock: &lock,
                 keys: &holders,
+                around: false,
             };
             match judge_set(&scope, &mut open.index, &git, &mut messages, notes_at) {
                 Ok(set) => {

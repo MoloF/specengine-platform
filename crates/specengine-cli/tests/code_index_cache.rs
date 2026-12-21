@@ -21,6 +21,14 @@
 //! followed by code-bevy's (its `code_roles` rows in), lines 1 and 2
 //! verbatim.
 //!
+//! docs/features/marker-position.md "Acceptance criteria" MP5: from
+//! `CODE_INDEX_FORMAT` 6 the history hashes code-index's, code-bevy's, then
+//! `fixtures/marker-position`'s code dump (its two prose keywords no
+//! marker rows), so a grammar change under a kept stamp is a changed dump;
+//! lines 1 to 5 verbatim. An index as a format-5 build left marker-position
+//! (its stamp recomputed by the store's recipe, 0.52.3's two prose marker
+//! rows planted through `sqlite3`) re-derives at the first read under 6.
+//!
 //! Non-Latin characters are Unicode escapes (ADR-0024).
 
 #![cfg(unix)]
@@ -29,7 +37,7 @@ mod code_index_common;
 mod common;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use code_index_common::{
     FIXTURE, SLUG, assert_equals_fresh, code_line, code_lines, code_paths, copy, counts_of, db,
@@ -327,19 +335,39 @@ fn code_bevy_dump() -> String {
     code_lines(&dump(&home, &root, "code-bevy"))
 }
 
+/// The code tables of a fresh index of `fixtures/marker-position` (a
+/// scratch copy), its root masked (docs/features/marker-position.md
+/// "Acceptance criteria" MP5).
+fn marker_position_dump() -> String {
+    let scratch = Scratch::new("ci-history-marker-position");
+    let home = scratch.home("h");
+    let root = copy(&scratch, MARKER_POSITION, "marker-position");
+    index(&home, &root);
+    code_lines(&dump(&home, &root, MARKER_POSITION_SLUG))
+}
+
 /// What the current line of `code_format_history.txt` hashes: from
 /// `CODE_INDEX_FORMAT` 3 on, code-index's code dump followed by
-/// code-bevy's (the header says so).
+/// code-bevy's; from 6 on, marker-position's after them (the header says
+/// so).
 fn code_history_dump() -> String {
-    format!("{}{}", code_index_dump(), code_bevy_dump())
+    format!(
+        "{}{}{}",
+        code_index_dump(),
+        code_bevy_dump(),
+        marker_position_dump()
+    )
 }
 
 /// RD-2, TE-3 (Q16, Q24); bevy-roles RD-3 (F1). M: a signature or a role
 /// rule changed, the stamp kept. `tests/code_format_history.txt` holds
 /// `<CODE_INDEX_FORMAT> <BLAKE3 of the code tables' dump, root masked>`
-/// lines (from 3: code-index then code-bevy): numbers never go down, the
-/// first is 1, it ends with the current pair, and no earlier line has the
-/// current number with another hash.
+/// lines (from 3: code-index then code-bevy; from 6: then marker-position):
+/// numbers never go down, the first is 1, it ends with the current pair,
+/// and no earlier line has the current number with another hash.
+/// docs/features/marker-position.md MP5. M: the grammar changed, the stamp
+/// kept at 5 (a changed dump under a used stamp); the anywhere scan
+/// restored under 6 (marker-position's prose rows back: not line 6's dump).
 #[test]
 fn code_format_history_pins_the_code_index_dump() {
     let text = code_history_dump();
@@ -351,6 +379,19 @@ fn code_format_history_pins_the_code_index_dump() {
             .count()
             >= 27,
         "code-bevy's role rows are hashed:\n{text}"
+    );
+    let marker_position = marker_position_dump();
+    assert!(
+        text.ends_with(&marker_position),
+        "marker-position's dump is hashed last"
+    );
+    assert_eq!(
+        marker_position
+            .lines()
+            .filter(|line| line.starts_with("code_markers\t"))
+            .count(),
+        1,
+        "marker-position's one marker row, no prose row:\n{marker_position}"
     );
     let hash = blake3_hex(text.as_bytes());
     // The stamp of "Analyzer stamp", in `specengine-code`.
@@ -416,13 +457,15 @@ fn code_format_history_pins_the_code_index_dump() {
 /// pre-approval: a role subject's qualified type is stored compacted, so
 /// the stamp moved to 4); docs/features/hash-levels-use-lists.md TE-9
 /// (the level recipe amended in place under the same `level_header()`, so
-/// the stamp moves to 5). M: `CODE_INDEX_FORMAT` kept
-/// at 4; an earlier line edited. The stamp is 5; the history is 6b-1's two
-/// lines, 10a-1's third and bevy-roles-reads' fourth verbatim and exactly
-/// one `5 <hash>`; its header names code-bevy as hashed after code-index.
+/// the stamp moved to 5); docs/features/marker-position.md MP5 (the marker
+/// grammar's position rule, so the stamp moves to 6). M: `CODE_INDEX_FORMAT`
+/// kept at 5; an earlier line edited. The stamp is 6; the history is 6b-1's
+/// two lines, 10a-1's third, bevy-roles-reads' fourth and hash-levels-use-
+/// lists' fifth verbatim and exactly one `6 <hash>`; its header names
+/// code-bevy and marker-position as hashed after code-index.
 #[test]
-fn code_format_history_keeps_lines_1_to_4_and_adds_5() {
-    assert_eq!(specengine_code::CODE_INDEX_FORMAT, 5);
+fn code_format_history_keeps_lines_1_to_5_and_adds_6() {
+    assert_eq!(specengine_code::CODE_INDEX_FORMAT, 6);
     let history = read_text(
         &repository_root(),
         "crates/specengine-cli/tests/code_format_history.txt",
@@ -433,30 +476,285 @@ fn code_format_history_keeps_lines_1_to_4_and_adds_5() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
-        header.contains("fixtures/code-index") && header.contains("fixtures/code-bevy"),
+        header.contains("fixtures/code-index")
+            && header.contains("fixtures/code-bevy")
+            && header.contains("fixtures/marker-position"),
         "the header says what is hashed:\n{header}"
     );
     let lines: Vec<&str> = history
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
         .collect();
-    assert_eq!(lines.len(), 5, "{history}");
+    assert_eq!(lines.len(), 6, "{history}");
     assert_eq!(
-        lines[..4],
+        lines[..5],
         [
             "1 3eac6715cece86e4385c82367d489ccc24d4a7896044accb18a713ec344a3a0e",
             "2 206f941120e31b317e822f026607d6bbccd5efdf77a30f338446578d7fdc275a",
             "3 49cfadfed7e012013a20e19453f7d70a6a4b50530c9febad2f602e2b86f4889a",
             "4 8a7cd52d4c4e94d09697c39535e786037a36a60595a5ebf22f6a0a35cffef276",
+            "5 5ab64e6e779803b6708fd4f2750e701e11db3c92a1477710bc7ed9135973f640",
         ],
-        "lines 1 to 4 verbatim"
+        "lines 1 to 5 verbatim"
     );
-    let (format, hash) = lines[4].split_once(' ').expect("`<format> <hash>`");
-    assert_eq!(format, "5", "{history}");
+    let (format, hash) = lines[5].split_once(' ').expect("`<format> <hash>`");
+    assert_eq!(format, "6", "{history}");
     assert!(
         hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
         "a BLAKE3 hex: {}",
-        lines[4]
+        lines[5]
+    );
+}
+
+// ------------------------------------------------- marker-position MP5
+
+/// docs/features/marker-position.md's fixture and its `[project] slug`.
+const MARKER_POSITION: &str = "marker-position";
+const MARKER_POSITION_SLUG: &str = "lawbook";
+
+/// `fixtures/marker-position/expected.json`.
+fn marker_position_expected() -> serde_json::Value {
+    serde_json::from_str(&read_text(
+        &common::fixture(MARKER_POSITION),
+        "expected.json",
+    ))
+    .expect("fixtures/marker-position/expected.json is JSON")
+}
+
+/// `parts`, each prefixed with its length (u64, little-endian), BLAKE3'd
+/// as `b3:` hex: the store's framing of `code_fp`, as `bevy_roles.rs`
+/// restates it (store `code.rs` `update`).
+fn framed(parts: &[&[u8]]) -> String {
+    let mut stream = Vec::new();
+    for part in parts {
+        let length = u64::try_from(part.len()).expect("a length");
+        stream.extend_from_slice(&length.to_le_bytes());
+        stream.extend_from_slice(part);
+    }
+    specengine_store::b3_hash(&stream)
+}
+
+/// The `code_fp` a build of `CODE_INDEX_FORMAT` `format` stores for
+/// marker-position (`[code] roots = ["src"]`, no exclude, no frameworks)
+/// under the worktree's `[ids]` fingerprint: the analyzer stamp `{format,
+/// levels, roots, exclude, frameworks}` and `scheme_fp`, framed
+/// (`bevy_roles.rs` `stamp_always_holds_frameworks`). The level header is
+/// 5's too: format 5 amended the recipe under the same header and 6 leaves
+/// it.
+fn marker_position_code_fp(format: u32, scheme_fp: &str) -> String {
+    let levels: String = specengine_code::level_header()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let stamp = format!(
+        "{{\"format\":{format},\"levels\":\"{levels}\",\"roots\":[\"src\"],\"exclude\":[],\"frameworks\":[]}}"
+    );
+    framed(&[stamp.as_bytes(), scheme_fp.as_bytes()])
+}
+
+/// The one value of a one-row, one-column `sql`.
+fn one_text(db: &Path, sql: &str) -> String {
+    let rows = query(db, sql);
+    assert_eq!(rows.len(), 1, "{sql}: {rows:?}");
+    rows[0]
+        .values()
+        .next()
+        .and_then(|value| value.as_str())
+        .unwrap_or_else(|| panic!("{sql}: {rows:?}"))
+        .to_owned()
+}
+
+/// The line of every stored row of `table`, in order.
+fn stored_lines(db: &Path, table: &str) -> Vec<u64> {
+    query(db, &format!("SELECT line FROM {table} ORDER BY line, ord"))
+        .iter()
+        .map(|row| row["line"].as_u64().expect("a line"))
+        .collect()
+}
+
+/// What a format-5 build stored for marker-position, planted into the
+/// index a build of this format wrote: its stamp, the two rows 0.52.3 took
+/// as markers on the prose lines (`expected.json` `format_5`, bound as the
+/// line-4 mention is: `prose`'s item), and no mention at line 5 (0.52.3
+/// skipped a marker's own token).
+fn plant_format_5(db: &Path, scheme_fp: &str, expected: &serde_json::Value) {
+    let format_5 = &expected["format_5"];
+    let mut sql = format!(
+        "UPDATE code_worktrees SET code_fp = '{}';\n",
+        marker_position_code_fp(5, scheme_fp)
+    );
+    for planted in format_5["planted_markers"]
+        .as_array()
+        .expect("planted_markers")
+    {
+        let text = |key: &str| planted[key].as_str().expect("a text").to_owned();
+        let number = |key: &str| planted[key].as_u64().expect("a number");
+        let note = planted["note"]
+            .as_str()
+            .map_or_else(|| "NULL".to_owned(), |note| format!("'{note}'"));
+        sql.push_str(&format!(
+            "INSERT INTO code_markers (file, ord, relation, token, id, rev, levels, levels_state, \
+             note, line, \"column\", binding, symbol_ord, anchor) \
+             SELECT file, (SELECT max(ord) + 1 FROM code_markers), '{}', '{}', '{}', NULL, \
+             '[\"sig\",\"body\"]', 'default', {note}, {}, {}, binding, symbol_ord, anchor \
+             FROM code_mentions WHERE line = 4;\n",
+            text("relation"),
+            text("token"),
+            text("id"),
+            number("line"),
+            number("column"),
+        ));
+    }
+    sql.push_str(&format!(
+        "DELETE FROM code_mentions WHERE line = {};\n",
+        format_5["skipped_mention_line"].as_u64().expect("a line")
+    ));
+    execute(db, &sql);
+}
+
+/// A planted format-5 index of marker-position ([`format_5_index`]).
+struct Format5 {
+    scratch: Scratch,
+    home: PathBuf,
+    root: PathBuf,
+    db: PathBuf,
+    scheme_fp: String,
+}
+
+/// MP5's setup: marker-position indexed by this build, the stamp recipe
+/// checked against the stored `code_fp`, then the format-5 state planted.
+fn format_5_index(label: &str) -> Format5 {
+    let expected = marker_position_expected();
+    let scratch = Scratch::new(label);
+    let home = scratch.home("h");
+    let root = copy(&scratch, MARKER_POSITION, "marker-position");
+    index(&home, &root);
+    let db = db(&home, MARKER_POSITION_SLUG);
+    let scheme_fp = one_text(&db, "SELECT scheme_fp FROM worktrees");
+    assert_eq!(
+        one_text(&db, "SELECT code_fp FROM code_worktrees"),
+        marker_position_code_fp(specengine_code::CODE_INDEX_FORMAT, &scheme_fp),
+        "premise: the stamp recipe is the store's"
+    );
+    assert_eq!(
+        stored_lines(&db, "code_markers"),
+        [1],
+        "premise: one marker"
+    );
+    assert_eq!(
+        stored_lines(&db, "code_mentions"),
+        [4, 5],
+        "premise: two mentions"
+    );
+    plant_format_5(&db, &scheme_fp, &expected);
+    assert_eq!(
+        stored_lines(&db, "code_markers"),
+        [1, 4, 5],
+        "premise: the prose rows planted"
+    );
+    assert_eq!(
+        stored_lines(&db, "code_mentions"),
+        [4],
+        "premise: line 5's mention out"
+    );
+    Format5 {
+        scratch,
+        home,
+        root,
+        db,
+        scheme_fp,
+    }
+}
+
+/// MP5. M: the grammar changed and `CODE_INDEX_FORMAT` kept at 5 (the
+/// planted stamp is then the build's own: nothing re-derives and the read
+/// lists the prose rows). An index of marker-position as a format-5 build
+/// left it re-derives at the first read under 6: `spec refs LAW-A --json`
+/// answers `expected.json`'s rows; the stored markers then hold no prose
+/// row, the mentions both prose lines, `code_fp` this build's; the index
+/// equals a fresh one, and the next `spec index` re-derives nothing.
+#[test]
+fn mp5_prose_rows_stored_at_format_5_rederive_at_the_first_read() {
+    let expected = marker_position_expected();
+    let Format5 {
+        scratch,
+        home,
+        root,
+        db,
+        scheme_fp,
+    } = format_5_index("mp5-read");
+    let run = spec(&home, &root, &["--json", "refs", "LAW-A"]);
+    run.code(0);
+    assert_eq!(run.json(), expected["refs"]["json"], "{}", run.show());
+    assert_eq!(
+        stored_lines(&db, "code_markers"),
+        [1],
+        "no prose row is stored"
+    );
+    assert_eq!(stored_lines(&db, "code_mentions"), [4, 5]);
+    assert_eq!(
+        one_text(&db, "SELECT code_fp FROM code_worktrees"),
+        marker_position_code_fp(specengine_code::CODE_INDEX_FORMAT, &scheme_fp),
+        "the stamp is this build's"
+    );
+    assert_equals_fresh(
+        &scratch,
+        &home,
+        &root,
+        MARKER_POSITION_SLUG,
+        "format 5 re-derived",
+    );
+    let run = index(&home, &root);
+    let counts = counts_of(&run);
+    assert_eq!(
+        (counts["parsed"], counts["unchanged"]),
+        (0, 1),
+        "{}",
+        run.show()
+    );
+    assert_eq!(counts.get("rederived_all"), None, "{}", run.show());
+}
+
+/// MP5 through `spec index`: the planted format-5 index re-derives every
+/// code file (`, rederived all`, parsed = walked) and stores one marker and
+/// both mentions, equal to a fresh index. M: as above (no re-derive, the
+/// prose rows kept).
+#[test]
+fn mp5_prose_rows_stored_at_format_5_rederive_at_the_next_index() {
+    let Format5 {
+        scratch,
+        home,
+        root,
+        db,
+        ..
+    } = format_5_index("mp5-index");
+    let run = index(&home, &root);
+    let counts = counts_of(&run);
+    assert_eq!(counts.get("rederived_all"), Some(&1), "{}", run.show());
+    assert_eq!(
+        (counts["parsed"], counts["walked"]),
+        (1, 1),
+        "{}",
+        run.show()
+    );
+    assert_eq!(
+        (counts["markers"], counts["mentions"]),
+        (1, 2),
+        "{}",
+        run.show()
+    );
+    assert_eq!(
+        stored_lines(&db, "code_markers"),
+        [1],
+        "no prose row is stored"
+    );
+    assert_eq!(stored_lines(&db, "code_mentions"), [4, 5]);
+    assert_equals_fresh(
+        &scratch,
+        &home,
+        &root,
+        MARKER_POSITION_SLUG,
+        "format 5 re-derived",
     );
 }
 

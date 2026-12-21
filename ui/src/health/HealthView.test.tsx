@@ -4,6 +4,8 @@ import { ClientError } from "../api/client";
 import { KNOWN_CHECK_VERDICTS, type AssumesRow, type CheckReport, type DriftRow, type HealthReport, type Proposal, type TestedRow, type UnboundRow } from "../api/types";
 import { App } from "../app/App";
 import { docPageHash, sectionHash } from "../app/routes";
+import { switchLanguage } from "../i18n";
+import { ru } from "../i18n/ru";
 import { queueOrder } from "../inbox/order";
 import {
   aCheckFinding,
@@ -34,6 +36,7 @@ import {
 import { callsOf } from "../test/homeStub";
 import { renderApp } from "../test/render";
 import { argsOf, stubClient } from "../test/stubClient";
+import { ruT } from "../test/text";
 
 // docs/features/ui-health.md on a stub client: AC-01 (what the route reads), AC-02 (absent keys
 // show nothing), AC-03 (verdicts), AC-04 (nothing measured is never 0), AC-05 (the queue's first
@@ -965,6 +968,129 @@ describe("rows 4 and 5: code assuming a decision, unbound nodes (UI-1, UI-6 of h
     await openHealth(healthOf(aHealthReport([], { unbound: measuredUnbound(ten) })));
     expect(lines("unbound")).toHaveLength(10);
     expect(within(codePart("unbound")).queryByRole("button", { name: /^Show all/ })).toBeNull();
+  });
+
+  describe("row 5's coverage per relation group (CV3 of docs/features/claims-coverage.md)", () => {
+    /** The coverage list of row 5, null when drawn none. */
+    const coverage = () => within(codePart("unbound")).queryByRole("list", { name: "Coverage by relation group" });
+    /** Each coverage line's group and text, in the order drawn. */
+    const coverageLines = () => Array.from(coverage()?.querySelectorAll<HTMLElement>(":scope > li") ?? [], (item) => [item.dataset.coverage, item.textContent]);
+
+    /** `count` unbound nodes, each its own ID and line. */
+    const unboundNodes = (count: number) => Array.from({ length: count }, (_, index) => anUnboundRow({ id: `R-${String(1000 + index)}`, line: index + 1 }));
+
+    it("both groups: a line each, code then tests, bound of selected and the daemon's percent in words; after the total, before the nodes; no colour, no badge, no meter", async () => {
+      // The spec's example ("Data"): one rule listing both groups, 2 of 5 unbound, code 3 of 5, tests 1 of 5.
+      await openHealth(
+        healthOf(
+          aHealthReport([], { unbound: measuredUnbound(UNBOUND.slice(0, 2), 5, 1, { code: { selected: 5, bound: 3, percent: 60 }, tests: { selected: 5, bound: 1, percent: 20 } }) }),
+        ),
+      );
+      expect(coverageLines()).toEqual([
+        ["code", "Code: 3 of 5 nodes bound (60%)"],
+        ["tests", "Tests: 1 of 5 nodes bound (20%)"],
+      ]);
+      const part = codePart("unbound");
+      const [total, list, nodes] = [part.querySelector(".health-left-total"), coverage(), within(part).getByRole("list", { name: "Unbound nodes, by path" })];
+      expect(total?.compareDocumentPosition(list as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(list?.compareDocumentPosition(nodes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect([list?.querySelector(".badge, [data-tone], meter, progress, svg"), list?.querySelector("[style]")]).toEqual([null, null]);
+      // Row 5's own lines unchanged beside it.
+      expect(textOf(part.querySelector(".health-left-total"))).toBe("2 of 5 selected nodes");
+      expect(lines("unbound")).toHaveLength(2);
+    });
+
+    it("the percent as the daemon gives it, never computed here: one its counts do not give shown as sent; 2 of 3 its floor 66, not a rounded 67; 1 of 1 a node; a large count ungrouped, a floor of 0 though bound", async () => {
+      // A percent its counts do not give (2 of 3 would be 66): shown as sent, so the UI computes nothing.
+      // One rule listing the code group alone: row 5's bound, 2 of 3, is the code group's.
+      await openHealth(healthOf(aHealthReport([], { unbound: measuredUnbound(UNBOUND.slice(0, 1), 3, 1, { code: { selected: 3, bound: 2, percent: 50 }, tests: null }) })));
+      expect(coverageLines()).toEqual([["code", "Code: 2 of 3 nodes bound (50%)"]]);
+      cleanup();
+      // Two rules: one listing the code group over all three, one listing `verifies` over one node, bound.
+      await openHealth(
+        healthOf(aHealthReport([], { unbound: measuredUnbound(UNBOUND.slice(0, 1), 3, 2, { code: { selected: 3, bound: 2, percent: 66 }, tests: { selected: 1, bound: 1, percent: 100 } }) })),
+      );
+      expect(coverageLines()).toEqual([
+        ["code", "Code: 2 of 3 nodes bound (66%)"],
+        ["tests", "Tests: 1 of 1 node bound (100%)"],
+      ]);
+      cleanup();
+      // The mock's large scenario: 3000 of 3122 unbound, 121 bound by code, 3 by tests (one by a test alone).
+      await openHealth(
+        healthOf(aHealthReport([], { unbound: measuredUnbound(unboundNodes(3000), 3122, 3, { code: { selected: 3122, bound: 121, percent: 3 }, tests: { selected: 3118, bound: 3, percent: 0 } }) })),
+      );
+      expect(coverageLines()).toEqual([
+        ["code", "Code: 121 of 3122 nodes bound (3%)"],
+        ["tests", "Tests: 3 of 3118 nodes bound (0%)"],
+      ]);
+    });
+
+    it.each([
+      ["tests", { code: { selected: 4, bound: 2, percent: 50 }, tests: null }, [["code", "Code: 2 of 4 nodes bound (50%)"]], "Tests"],
+      ["code", { code: null, tests: { selected: 4, bound: 2, percent: 50 } }, [["tests", "Tests: 2 of 4 nodes bound (50%)"]], "Code"],
+    ] as const)("one group null (%s): its line left out, never 0 and never its name; the other drawn", async (_absent, groups, drawn, name) => {
+      // One rule listing the other group alone: row 5's bound, 2 of 4, is that group's.
+      await openHealth(healthOf(aHealthReport([], { unbound: measuredUnbound(UNBOUND.slice(0, 2), 4, 1, groups) })));
+      expect(coverageLines()).toEqual(drawn);
+      expect(coverage()?.textContent).not.toContain(name);
+      expect(coverage()?.textContent).not.toMatch(/\b0%/);
+    });
+
+    it("both groups null: no coverage list, no percent; row 5 as before", async () => {
+      // Two rules listing `assumes` alone, a relation of neither group.
+      await openHealth(healthOf(aHealthReport([], { unbound: measuredUnbound(UNBOUND, 41, 2, { code: null, tests: null }) })));
+      expect(coverage()).toBeNull();
+      expect(codePart("unbound").textContent).not.toContain("%");
+      expect(textOf(codePart("unbound").querySelector(".health-left-total"))).toBe("3 of 41 selected nodes");
+      expect(lines("unbound")).toHaveLength(3);
+    });
+
+    it("measured, none unbound: the coverage after what was measured over, every group at its percent", async () => {
+      await openHealth(healthOf(aHealthReport([], { unbound: measuredUnbound([], 4, 1, { code: { selected: 4, bound: 4, percent: 100 }, tests: { selected: 4, bound: 2, percent: 50 } }) })));
+      expect(textOf(codePart("unbound").querySelector(".health-code-none"))).toBe("None: every node the rules select is bound.");
+      expect(coverageLines()).toEqual([
+        ["code", "Code: 4 of 4 nodes bound (100%)"],
+        ["tests", "Tests: 2 of 4 nodes bound (50%)"],
+      ]);
+      expect(codePart("unbound").querySelector(".health-amendments-scope")?.compareDocumentPosition(coverage() as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it.each([
+      ["not_configured", "Not configured", "no [[health.bound]] rule: which nodes must be bound is the project's to declare"],
+      ["off", "Code layer off", "specengine.toml has no [code] table: the code layer is off (add [code] with roots)"],
+      // A hub holds no code (docs/features/claims-coverage.md "Description and interactions"): off there.
+      ["off", "Code layer off", "a hub holds no code: the code layer is off"],
+      ["cannot", "Could not be measured", "the code walk is incomplete"],
+    ])("%s: no counts, so no coverage and never a percentage (%s; %s)", async (state, label, cause) => {
+      await openHealth(healthOf(aHealthReport([], { unbound: aCodeRow(state, [cause]) })));
+      expect(coverage()).toBeNull();
+      expect(codePart("unbound").textContent).toContain(label);
+      expect(codePart("unbound").textContent).not.toContain("%");
+    });
+
+    it("in Russian: each line through the catalog's plural forms, a no-break space before the percent sign; the numbers as sent", async () => {
+      // Two rules: the code group's over all 21, `verifies` over 5 of them; 3 bound, the tested one among them.
+      await openHealth(
+        healthOf(aHealthReport([], { unbound: measuredUnbound(unboundNodes(18), 21, 2, { code: { selected: 21, bound: 3, percent: 14 }, tests: { selected: 5, bound: 1, percent: 20 } }) })),
+      );
+      act(() => {
+        switchLanguage("ru");
+      });
+      // The region's name is Russian now: the part found by its row.
+      const part = () => document.querySelector<HTMLElement>('[data-row="unbound"]') ?? document.body;
+      const list = await within(part()).findByRole("list", { name: ruT("health.unboundRow.coverageLabel") });
+      const drawn = Array.from(list.querySelectorAll(":scope > li"), (item) => item.textContent);
+      expect(drawn).toEqual([
+        ruT("health.unboundRow.coverageCode", { bound: 3, count: 21, percent: 14 }),
+        ruT("health.unboundRow.coverageTests", { bound: 1, count: 5, percent: 20 }),
+      ]);
+      // 21 takes _one, 5 _many: ru.ts's own forms, filled with the numbers as sent.
+      const filled = (form: string, bound: number, count: number, percent: number) =>
+        form.replace("{{bound}}", String(bound)).replace("{{count}}", String(count)).replace("{{percent}}", String(percent));
+      expect(drawn).toEqual([filled(ru.health.unboundRow.coverageCode_one, 3, 21, 14), filled(ru.health.unboundRow.coverageTests_many, 1, 5, 20)]);
+      expect(ru.health.unboundRow.coverageCode_one).not.toBe(ru.health.unboundRow.coverageCode_many);
+      expect(drawn.every((text) => text.endsWith("\u00a0%)"))).toBe(true);
+    });
   });
 });
 

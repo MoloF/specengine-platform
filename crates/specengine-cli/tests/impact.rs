@@ -69,8 +69,9 @@ const SLUG: &str = "ferry-lines";
 
 /// docs/features/impact.md "Command" (A9): the usage line of not exactly
 /// one input, stdout empty, exit 2;
-/// docs/features/impact-since.md "Command and guard" adds `--since` to it.
-const ONE_INPUT: &str = "spec: impact takes exactly one of REF, --symbol and --since";
+/// docs/features/impact-since.md "Command and guard" adds `--since` to it,
+/// docs/features/task-claims.md "Description and interactions" `--task`.
+const ONE_INPUT: &str = "spec: impact takes exactly one of REF, --symbol, --since and --task";
 
 /// `code-bindings.md` "The `[code]` table": the sentence of a config
 /// without the table (`spec refs`' exit-2 line, without `spec: `).
@@ -85,8 +86,10 @@ const CROSSING_LOOK_ALIKE: &str = "R\u{41E}UTE-CROSSING";
 
 /// The top-level keys of the JSON document, in order (A5: `since`,
 /// `revision` and `delta` present, null): docs/features/impact.md "JSON";
-/// `tested` after `nodes` since docs/features/tested-reads.md "Per read".
-const TOP_KEYS: [&str; 16] = [
+/// `tested` after `nodes` since docs/features/tested-reads.md "Per read";
+/// `claims` last, `null` unless `--task`, since docs/features/task-claims.md
+/// "Data", **JSON**.
+const TOP_KEYS: [&str; 17] = [
     "input",
     "reason",
     "revision",
@@ -103,6 +106,7 @@ const TOP_KEYS: [&str; 16] = [
     "notes",
     "truncated",
     "code",
+    "claims",
 ];
 
 /// graph's node object (`spec-cli-graph.md` "spec graph").
@@ -420,6 +424,7 @@ fn assert_names_nothing(read: &Read, reason: Option<&str>, symbol: bool, context
         if symbol { json!([]) } else { Value::Null },
         "{context}: seeds.symbols"
     );
+    // `claims` since docs/features/task-claims.md "Data" (exit 1: `null`).
     for key in [
         "revision",
         "delta",
@@ -428,6 +433,7 @@ fn assert_names_nothing(read: &Read, reason: Option<&str>, symbol: bool, context
         "tests",
         "truncated",
         "code",
+        "claims",
     ] {
         assert_eq!(document[key], Value::Null, "{context}: {key} null");
     }
@@ -1049,7 +1055,7 @@ fn assert_walks_equal_graph(repo: &LockRepo, references: &[&str], context: &str)
                 );
                 assert_eq!(
                     document["input"],
-                    json!({"ref": reference, "symbol": null, "since": null}),
+                    json!({"ref": reference, "symbol": null, "since": null, "task": null}),
                     "{what}: input"
                 );
             } else {
@@ -1592,7 +1598,7 @@ fn assert_symbol_form(repo: &LockRepo, form: &Value) {
     let document = read.json();
     assert_eq!(
         document["input"],
-        json!({"ref": null, "symbol": query, "since": null}),
+        json!({"ref": null, "symbol": query, "since": null, "task": null}),
         "{what}: input"
     );
     assert_eq!(
@@ -1766,7 +1772,7 @@ fn symbol_naming_no_symbol_exits_1() {
         assert_names_nothing(&read, form["reason"].as_str(), true, &read.what);
         assert_eq!(
             read.json()["input"],
-            json!({"ref": null, "symbol": args[1], "since": null}),
+            json!({"ref": null, "symbol": args[1], "since": null, "task": null}),
             "{}: input as given",
             read.what
         );
@@ -3062,7 +3068,7 @@ fn impact_json_holds_every_key() {
         let document = read.json();
         assert_eq!(
             raw_order(raw, raw.find("\"input\":{").expect("input") + 8),
-            ["ref", "symbol", "since"],
+            ["ref", "symbol", "since", "task"],
             "{args:?}: input's keys"
         );
         assert_eq!(
@@ -3076,6 +3082,13 @@ fn impact_json_holds_every_key() {
             "{args:?}: revision null (A5)"
         );
         assert_eq!(document["delta"], Value::Null, "{args:?}: delta null (A5)");
+        // docs/features/task-claims.md "Data", **JSON**: `null` unless `--task`.
+        assert_eq!(
+            document["input"]["task"],
+            Value::Null,
+            "{args:?}: task null"
+        );
+        assert_eq!(document["claims"], Value::Null, "{args:?}: claims null");
         assert!(document["notes"].is_array(), "{args:?}: notes a list");
         assert_eq!(
             raw_order(raw, raw.find("\"seeds\":{").expect("seeds") + 8),

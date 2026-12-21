@@ -205,7 +205,7 @@ enum Command {
         #[arg(long)]
         archive: bool,
     },
-    /// Show what a change to a node, a code symbol or the code since a revision reaches: nodes, bound code with its sync, tests, open tasks; read-only.
+    /// Show what a change to a node, a code symbol, the code since a revision or a task's code reaches: nodes, bound code with its sync, tests, open tasks; with --task, the rules the changed code claims outside the task's context; read-only.
     Impact {
         /// Any form `show` takes.
         #[arg(value_name = "REF")]
@@ -216,6 +216,9 @@ enum Command {
         /// The code changed since this git revision, against the files on disk.
         #[arg(long, value_name = "REV", allow_hyphen_values = true)]
         since: Option<String>,
+        /// A task of this repository: the code changed since its approval's commit, the rules that code claims outside the task's context, the rest counted.
+        #[arg(long, value_name = "T", allow_hyphen_values = true)]
+        task: Option<String>,
         /// Distance from REF at most; default unbounded.
         #[arg(long, value_name = "N", allow_negative_numbers = true)]
         depth: Option<i64>,
@@ -336,7 +339,7 @@ enum Command {
         #[arg(value_name = "REF")]
         reference: String,
     },
-    /// Find code items in the code index: by QUERY (a qpath, a suffix of one or a name, matched in tiers exact, suffix, name), bound to the nodes REF names (--node: items, modules, RON paths), in a file (--file) or covering a line, innermost first (--at); each with its markers; read-only, exit 0 whatever is listed, 1 when REF names nothing, 2 when it cannot run (no `[code]`, a config error, a PATH the walk does not read, a bad LINE, an incomplete walk).
+    /// Find code items in the code index: by QUERY (a qpath, a suffix of one or a name, matched in tiers exact, suffix, name), bound to the nodes REF names (--node: items, modules, RON paths, then markers bound to nothing), in a file (--file: its marked module, items, marked RON paths, markers bound to nothing) or covering a line, innermost first (--at; a RON file: as --file); each with its markers; read-only, exit 0 whatever is listed, 1 when REF names nothing, 2 when it cannot run (no `[code]`, a config error, a PATH the walk does not read, a bad LINE, an incomplete walk).
     #[command(group(ArgGroup::new("form").required(true).args(["query", "node", "file", "at"])))]
     Symbols {
         /// A qpath, a suffix of one or a name; the words are joined by a space (quote a `#2`: a shell reads it as a comment).
@@ -345,13 +348,13 @@ enum Command {
         /// Symbols at most, 1 to 200 (default 20); QUERY only.
         #[arg(long, value_name = "N", conflicts_with_all = ["node", "file", "at"])]
         limit: Option<usize>,
-        /// The items, modules and RON paths bound to the nodes REF names (any form `show` takes).
+        /// The items, modules and RON paths bound to the nodes REF names, then their markers bound to nothing (any form `show` takes).
         #[arg(long, value_name = "REF")]
         node: Option<String>,
-        /// A code file's items in source order (root-relative).
+        /// A code file's marked module, items in source order, marked RON paths and markers bound to nothing (root-relative); marked targets kept first under the cap.
         #[arg(long, value_name = "PATH")]
         file: Option<String>,
-        /// The items covering LINE of a code file, the shortest span first.
+        /// The items covering LINE of a code file, the shortest span first; a RON file: its targets as --file, any LINE.
         #[arg(long, value_name = "PATH:LINE")]
         at: Option<String>,
     },
@@ -1702,6 +1705,7 @@ fn run(env: &Env, globals: &Globals, command: Command, json: bool) -> Result<Out
             reference,
             symbol,
             since,
+            task,
             depth,
         } => Outcome::Impact(Box::new(specengine_cli::impact(
             env,
@@ -1710,6 +1714,7 @@ fn run(env: &Env, globals: &Globals, command: Command, json: bool) -> Result<Out
                 reference,
                 symbol,
                 since,
+                task,
                 depth,
                 git: process_git(env),
             },
@@ -1756,13 +1761,14 @@ fn run(env: &Env, globals: &Globals, command: Command, json: bool) -> Result<Out
                 },
             )?)
         }
-        Command::Health => Outcome::Health(specengine_cli::health(
+        Command::Health => Outcome::Health(Box::new(specengine_cli::health(
             env,
             globals,
             &HealthRequest {
                 git: process_git(env),
+                hosted: false,
             },
-        )?),
+        )?)),
         Command::Roadmap { release, pool } => Outcome::Roadmap(Box::new(specengine_cli::roadmap(
             env,
             globals,

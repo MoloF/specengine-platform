@@ -1,5 +1,5 @@
 import type { HealthQuery } from "../api/queries";
-import type { UnboundCounts, UnboundMarker, UnboundRow } from "../api/types";
+import type { CoverageGroup, UnboundCounts, UnboundCoverage, UnboundMarker, UnboundRow } from "../api/types";
 import { DocLink } from "../doc/DocLink";
 import { Badge } from "../ui/Badge";
 import { CodePart, CodeRowList, oneLine, RowNotMeasured } from "./codeRows";
@@ -64,10 +64,41 @@ function UnboundLine({ project, row }: { project: string; row: UnboundRow }) {
   );
 }
 
+/** Each relation group's line, in the JSON's order: code (implementing and configuring markers), then tests (verifying ones). */
+const COVERAGE_LINES = [
+  ["code", "health.unboundRow.coverageCode"],
+  ["tests", "health.unboundRow.coverageTests"],
+] as const;
+
 /**
- * Row 5 measured: how many of the selected nodes are unbound, then those nodes in the daemon's
- * order (by path, then line; never sorted here). None: said as the rule, then over how many selected
- * nodes, never a bare 0.
+ * Row 5's coverage per relation group (docs/features/claims-coverage.md "Data"): a line per group the
+ * daemon sends, its bound of its selected nodes and its percent as given, never computed here, in
+ * words, no colour; a null group left out, never 0; neither group, nothing.
+ */
+function Coverage({ coverage }: { coverage: UnboundCoverage }) {
+  const t = useTranslate();
+  const lines = COVERAGE_LINES.flatMap(([group, key]) => {
+    const counted: CoverageGroup | null = coverage[group];
+    return counted === null ? [] : [{ group, text: t(key, { bound: counted.bound, count: counted.selected, percent: counted.percent }) }];
+  });
+  if (lines.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="health-coverage" aria-label={t("health.unboundRow.coverageLabel")}>
+      {lines.map(({ group, text }) => (
+        <li key={group} data-coverage={group}>
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Row 5 measured: how many of the selected nodes are unbound, then the coverage per relation group,
+ * then those nodes in the daemon's order (by path, then line; never sorted here). None: said as the
+ * rule, then over how many selected nodes and the coverage, never a bare 0.
  */
 function Unbound({ project, counts, rows }: { project: string; counts: UnboundCounts; rows: UnboundRow[] }) {
   const t = useTranslate();
@@ -78,6 +109,7 @@ function Unbound({ project, counts, rows }: { project: string; counts: UnboundCo
           {fill(t("health.unboundRow.none", { none: slot("none") }), { none: <span className="health-value health-measured">{t("health.amendments.noneWord")}</span> })}
         </p>
         <p className="health-amendments-scope">{t("health.unboundRow.measuredOver", { count: counts.selected })}</p>
+        <Coverage coverage={counts.coverage} />
       </>
     );
   }
@@ -89,6 +121,7 @@ function Unbound({ project, counts, rows }: { project: string; counts: UnboundCo
         <strong className="health-value health-measured">{counts.unbound}</strong>
         {after}
       </p>
+      <Coverage coverage={counts.coverage} />
       <CodeRowList rows={rows} label={t("health.unboundRow.listLabel")} order={t("health.code.byPath")} render={(row) => <UnboundLine project={project} row={row} />} />
     </>
   );
@@ -97,7 +130,8 @@ function Unbound({ project, counts, rows }: { project: string; counts: UnboundCo
 /**
  * Row 5 of What is left, "Unbound nodes" (docs/features/health-code-ui.md; the body:
  * docs/canon/health-code.md "Row 5: unbound"): the nodes the project's `[[health.bound]]` rules
- * select that no marker binds, from the view's health read. Four states kept apart: being measured,
+ * select that no marker binds, with the coverage per relation group when measured
+ * (docs/features/claims-coverage.md "Data"), from the view's health read. Four states kept apart: being measured,
  * not measured (off, not configured), could not be measured (the causes or the read's failure,
  * Retry), measured (zero too). Visibility only, never a gate (ADR-0047).
  */

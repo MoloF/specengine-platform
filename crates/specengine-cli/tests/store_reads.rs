@@ -117,13 +117,22 @@ const FIXTURES: [&str; 19] = [
 /// (docs/features/workspaces.md, `fixtures/studio-lamp`;
 /// docs/features/flow-scenario.md, `fixtures/flow-aside`;
 /// docs/features/pack.md "Acceptance criteria", PK3, `fixtures/plant-diary`;
-/// docs/features/auto-rule.md "Fixture", `fixtures/auto-mini`):
-/// the golden cannot hold their rows, since a recording after the slice
+/// docs/features/auto-rule.md "Fixture", `fixtures/auto-mini`;
+/// docs/features/marker-position.md "Acceptance criteria",
+/// `fixtures/marker-position`; docs/features/bundle-claims.md "Data",
+/// `fixtures/code-claims`; docs/features/symbols-file-claims.md
+/// "Acceptance criteria", `fixtures/file-claims`): the golden cannot hold their rows, since a recording after the slice
 /// proves nothing, so no replay runs over them; the in-crate differential
 /// (`store_reads_tests.rs`) covers them with the binary under test.
-const AFTER_THE_GOLDEN: [&str; 5] = [
+const AFTER_THE_GOLDEN: [&str; 8] = [
     "auto-mini",
+    // docs/features/bundle-claims.md "Data"'s fixture.
+    "code-claims",
+    // docs/features/symbols-file-claims.md "Acceptance criteria"'s fixture.
+    "file-claims",
     "flow-aside",
+    // docs/features/marker-position.md "Acceptance criteria"'s fixture.
+    "marker-position",
     "plant-diary",
     // docs/features/reference-promotion.md "Acceptance criteria"'s fixture.
     "promote-mini",
@@ -483,12 +492,18 @@ fn without_show_keys(command: &str, bytes: &[u8]) -> Vec<u8> {
 
 /// A `show` text stream with usage-orphans' counts out of each links
 /// summary (docs/features/usage-orphans.md UO6, its test churn), every
-/// other byte kept; any other command's as it is.
+/// other byte kept; a `bundle` text stream as the build before printed it
+/// (docs/features/bundle-claims.md BC5, its test churn: layer 11 and the
+/// claims line out, the hash and totals of the body left,
+/// [`common::claims::text_as_before`]); any other command's as it is.
 fn without_usage_text(command: &str, bytes: &[u8]) -> Vec<u8> {
-    if command == "show" {
-        without_usage_counts(bytes)
-    } else {
-        bytes.to_vec()
+    match command {
+        "show" => without_usage_counts(bytes),
+        "bundle" => match std::str::from_utf8(bytes) {
+            Ok(text) => common::claims::text_as_before(text).into_bytes(),
+            Err(_) => bytes.to_vec(),
+        },
+        _ => bytes.to_vec(),
     }
 }
 

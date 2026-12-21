@@ -37,7 +37,7 @@ Layer C of 05 §5.1 (ADR-0020, ADR-0049): loads a Cargo workspace read-only into
 2. `Project::run_build_scripts` — only with `proc_macros`: `cargo check --compile-time-deps` builds build scripts and proc-macro dylibs into the target directory; `BuildScriptsSummary`.
 3. `Project::into_workspace` — files and crate graph into the database, the proc-macro server when asked (`ProcMacroServer`: `disabled`, `running`, `failed`; `ProcMacroCrates` loaded / not loaded) → `Workspace`.
 
-`specengine-eval ra` times them: `cold_ms` = metadata + build scripts + database + first pass; `warm_ms` = an in-memory appended function + a full pass; `metadata_degraded` = `--locked` failed, `--no-deps` used; `target_dir_fresh` = no build output in the target directory beforehand.
+`specengine-eval ra` times them: `cold_ms` = metadata + build scripts + database + first pass; `warm_ms` = an in-memory appended function + a full pass; `metadata_degraded` = `--locked` failed, `--no-deps` used; `target_dir_fresh` = no build output in the target directory beforehand. Its `--timeout` is each load's budget (the run: loads × budget + 60 s); `--proc-macros` defaults to `both` (`without` first), `--cargo-target-dir` to `<out>/ra/<label>/target`.
 
 Each load runs in the eval's hidden `ra-worker` subcommand, leading its own process group, under the load's budget; on overrun the whole group (cargo, rustc, build scripts, proc macros) is killed and unreported fields become `"timeout"`, as does a worker outliving its last report by 10 s. `status`: `ok`, `timeout`, `crashed` (`detail.exit`), `load_failed` (`detail.load_error`). `without` skips build scripts too.
 
@@ -56,7 +56,8 @@ Every cargo call the loader triggers gets the caller's target directory (`CARGO_
 - Items under attribute proc macros (`#[tokio::main]`-style) lose their moniker when the server runs: the scan does not map an item through its attribute expansion (11b, RM-0022). TE-6 (2026-10-22, `specengine-eval ra`): with the server no item gains one, A loses 1 (0.01 %), B 19 (0.25 %), cold 3.9 and 6.3 times; under 11b's 1 % trigger.
 - On one pilot 2 proc-macro crates were not loaded without a reason in the load errors (unexplained).
 - Memory is near the threshold: the whole-process-group peak reached 3.76 GiB against 4 GiB on the heavier pilot (08 §5); re-measure with `specengine-eval ra` when a pilot grows or `ra_ap` is bumped.
-- Only macOS was verified. The Linux process-group RSS reader lives in `specengine-eval` (`ra/sys.rs`) and is not compiled here.
+- Only macOS was verified. The Linux process-group RSS reader lives in `specengine-eval` (`ra/sys.rs`), not compiled here; it and its tests are unverified, zombies count 0 there.
+- `specengine-eval ra`: a sampled peak can fall below the floor (the verdict takes the max); `crashed` / `load_failed` loads report a numeric peak; `group_rss_sample_ms` is set with no sample read.
 
 ## Tests
 

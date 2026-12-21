@@ -190,6 +190,7 @@ impl Tree {
             &Globals::default(),
             &HealthRequest {
                 git: GitEnv::new(self.root.clone(), self.git.vars()),
+                hosted: false,
             },
         )
         .unwrap_or_else(|error| panic!("health: {error}"));

@@ -4,7 +4,7 @@
   "Proposal": ["id", "project", "kind", "status", "target_id", "target_path", "worktree", "branch", "base_commit", "base_hash", "base_text", "new_text", "patch_hash", "rationale", "author", "diagnostics", "diff", "preview", "conflict", "revisions", "drift", "decided_by", "decided_at", "decision_note", "applied_commit", "created_at", "updated_at", "target_ids", "severity", "gap_type", "summary", "gist", "matters", "working_answer", "price_of_other", "evidence", "pair", "options", "recommendation", "distinct_from", "linked", "record_id", "record_path", "record_title", "record_text", "choice", "task_id", "staged", "staged_at", "interpretation", "card_id", "why", "comment_id", "ref_id", "similar", "notes", "cited"],
   "NodeView": ["ref", "reason", "notes", "nodes"],
   "SearchHit": ["id", "kind", "title", "path", "line", "ord", "archived", "snippet"],
-  "BundleView": ["refs", "reason", "notes", "task", "budget", "tokens", "chars", "bytes", "bundle_hash", "body", "layers", "tail", "more"],
+  "BundleView": ["refs", "reason", "notes", "task", "budget", "tokens", "chars", "bytes", "bundle_hash", "body", "layers", "tail", "more", "claims_summary"],
   "GraphView": ["ref", "reason", "impact", "both", "kinds", "types", "depth", "archive", "notes", "left_out", "truncated", "nodes", "edges"],
   "GraphNode": ["id", "kind", "title", "path", "line", "distance", "archived"],
   "GraphEdge": ["src", "type", "dst", "written", "path", "line", "state", "reason"],
@@ -52,7 +52,7 @@
   "AssumesRow": ["id", "state", "path", "line", "column", "relation", "proposal", "node"],
   "AssumedProposal": ["kind", "status", "choice", "record_id", "record_path", "reason"],
   "AssumedNode": ["id", "path", "line", "status", "successor", "proposals"],
-  "UnboundCounts": ["rules", "selected", "bound", "unbound"],
+  "UnboundCounts": ["rules", "selected", "bound", "unbound", "coverage"],
   "UnboundRow": ["id", "kind", "title", "path", "line", "rules", "mentions", "markers"],
   "UnboundMarker": ["path", "line", "column", "relation", "id_state", "binding", "reason"],
   "RoadmapDocument": ["release", "pool", "reason", "prefix", "dir", "unit", "current", "counts", "cut", "total", "groups", "pool_tasks", "notes", "truncated", "omitted"],
@@ -191,5 +191,7 @@
   "ReferenceDeleted": ["by", "at"],
   "ReferenceList": ["on", "total", "references", "next_before", "notes", "in_spec"],
   "BlobStored": ["b3", "size", "media", "class", "inline", "meta", "agent_ready", "needs_matters", "warning", "stored"],
-  "InSpec": ["node", "document", "path", "matters"]
+  "InSpec": ["node", "document", "path", "matters"],
+  "UnboundCoverage": ["code", "tests"],
+  "CoverageGroup": ["selected", "bound", "percent"]
 }

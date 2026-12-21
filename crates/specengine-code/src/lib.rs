@@ -132,7 +132,9 @@ pub use levels::{
     BODY_FIELDS, BodyField, BodySlot, LEVEL_RECIPE, LevelHashes, LevelState, TRIVIAL_BODY_BYTES,
     body_nodes, call_targets, empty_deps_digest, level_header, module_levels,
 };
-pub use markers::{DEFAULT_LEVELS, Level, LevelError, Levels, Marker, Relation, markers_in};
+pub use markers::{
+    DEFAULT_LEVELS, Level, LevelError, Levels, Marker, Relation, markers_in, prose_keywords_in,
+};
 pub use naming::{
     DISCRIMINATOR_SEPARATOR, FileNames, Name, NamedFile, Names, PlacedNames, ROOT_PACKAGE,
     dir_text, file_place, indexed_name_file, name_file, name_files, path_targets, placed_name_file,
@@ -179,4 +181,11 @@ pub use ron::{
 /// `use_list` members) under the same [`LEVEL_RECIPE`], so
 /// [`level_header`] did not move with it; cached level digests stored
 /// under 4 re-derive once.
-pub const CODE_INDEX_FORMAT: u32 = 5;
+///
+/// 6: code-claims S1's marker position: a keyword starts a marker only
+/// first on its comment line after the opener or right after the previous
+/// marker's head; a keyword in prose or in a note is none, its ID a mention,
+/// and a note runs to the line end ([`markers_in`];
+/// `docs/features/marker-position.md` "Acceptance criteria" MP5). Rows
+/// stored under 5 re-derive once.
+pub const CODE_INDEX_FORMAT: u32 = 6;

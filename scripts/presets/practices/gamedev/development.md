@@ -24,6 +24,10 @@ The programming department's agreed rules for every change to the game's code. A
 
 A change that follows a spec node or a practice says which one: a marker on the code it implements and the node's ID in the commit or the review. A change that departs from a rule says so and why, in its card, before it is reviewed.
 
+## Read what the code claims before changing it {#PRA-DEV-CLAIMS}
+
+Before a change edits an item of code (a function, a system, a value in a data file), its author reads every rule the markers on that item and elsewhere in its file claim; a task's context bundle names them as its claims. A claimed rule the task does not target keeps its behaviour, unless the change raises a question or a discrepancy, or proposes a change to the rule, with a working answer, before it is reviewed. The review checks the diff against every rule the changed code claims.
+
 ## Tests named for the rule {#PRA-DEV-TESTS}
 
 A test is named for the behaviour it checks and cites the node or rule it verifies, so a failing test points at the agreement it breaks. A rule with no test says how it is checked instead.

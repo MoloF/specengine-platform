@@ -879,9 +879,12 @@ pub fn section(body: &str, heading: &str) -> Option<String> {
         .map(|(_, text)| text)
 }
 
-/// The body with its Bindings and Tests sections taken out: what a bundle
-/// of the same state without `[code]` prints, when nothing was left out.
+/// The body with its Bindings and Tests sections taken out, and since
+/// docs/features/bundle-claims.md its layer 11 and claims line (code-made
+/// too, [`common::claims::body_without_claims`]): what a bundle of the same
+/// state without `[code]` prints, when nothing was left out.
 pub fn without_code_layers(body: &str) -> String {
+    let body = common::claims::body_without_claims(body);
     body.split("\n## ")
         .enumerate()
         .filter(|(at, part)| {
@@ -894,7 +897,8 @@ pub fn without_code_layers(body: &str) -> String {
 
 /// A bundle's JSON with the parts the code layers move set aside:
 /// `layers.bindings`, `layers.tests`, the totals and hash, the body, the
-/// `bindings: ` notes.
+/// `bindings: ` notes; since docs/features/bundle-claims.md `layers.claims`
+/// (`[]`), `claims_summary` (`null`) and the tail's `claims` entries too.
 pub fn spec_part_json(document: &Value) -> Value {
     let mut document = document.clone();
     for key in ["tokens", "chars", "bytes", "bundle_hash", "body"] {
@@ -902,6 +906,11 @@ pub fn spec_part_json(document: &Value) -> Value {
     }
     document["layers"]["bindings"] = json!([]);
     document["layers"]["tests"] = json!([]);
+    document["layers"]["claims"] = json!([]);
+    document["claims_summary"] = Value::Null;
+    if let Some(tail) = document["tail"].as_array_mut() {
+        tail.retain(|entry| entry["layer"] != "claims");
+    }
     if let Some(notes) = document["notes"].as_array_mut() {
         notes.retain(|note| !text(note).starts_with("bindings: "));
     }

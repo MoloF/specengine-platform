@@ -750,10 +750,11 @@ fn ac_r3_the_document_keys_counts_order_and_text() {
             &Globals::default(),
             &HealthRequest {
                 git: GitEnv::new(root.clone(), [("HOME", fresh.clone().into_os_string())]),
+                hosted: false,
             },
         )
         .expect("the library answers");
-        let outcome = Outcome::Health(outcome);
+        let outcome = Outcome::Health(Box::new(outcome));
         assert_eq!(render_json(&outcome), run.stdout, "{context}");
         let text = health_run(&fresh, root, false);
         text.code(0);

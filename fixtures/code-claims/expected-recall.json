@@ -1,0 +1,45 @@
+{
+ "tasks": {"real": 1, "synthetic": 8, "unmeasured": 0},
+ "check": {"compared": 1, "agreeing": 1, "not_compared": 0, "missing": 0, "extra": 0, "cut": 0, "agreeing_cut": 0, "counts_differ": 0},
+ "budgets": {
+  "2000": {
+   "synthetic": {
+    "expected": 31, "before": 3, "after": 31, "pointer_only": 0, "refused": 0,
+    "by_scope": {
+     "same_item": {"expected": 19, "before": 3, "after": 19, "pointer_only": 0},
+     "same_file": {"expected": 12, "before": 0, "after": 12, "pointer_only": 0}
+    }
+   },
+   "real": {
+    "claims": 1, "file_level": 1, "before": 0, "after": 0, "outside": 1, "pointer_only": 0, "mentions": 0, "refused": 0,
+    "by_scope": {
+     "same_item": {"claims": 0, "before": 0, "after": 0},
+     "same_file": {"claims": 0, "before": 0, "after": 0},
+     "elsewhere": {"claims": 1, "before": 0, "after": 0}
+    }
+   }
+  },
+  "10000": {
+   "synthetic": {
+    "expected": 31, "before": 3, "after": 31, "pointer_only": 0, "refused": 0,
+    "by_scope": {
+     "same_item": {"expected": 19, "before": 3, "after": 19, "pointer_only": 0},
+     "same_file": {"expected": 12, "before": 0, "after": 12, "pointer_only": 0}
+    }
+   },
+   "real": {
+    "claims": 1, "file_level": 1, "before": 0, "after": 0, "outside": 1, "pointer_only": 0, "mentions": 0, "refused": 0,
+    "by_scope": {
+     "same_item": {"claims": 0, "before": 0, "after": 0},
+     "same_file": {"claims": 0, "before": 0, "after": 0},
+     "elsewhere": {"claims": 1, "before": 0, "after": 0}
+    }
+   }
+  }
+ },
+ "distributions": {
+  "claims_per_target": {"p50": 5, "p95": 5, "max": 5},
+  "mentions_per_item": {"p50": 1, "p95": 1, "max": 1},
+  "file_mentions_per_file": {"p50": 2, "p95": 2, "max": 2}
+ }
+}

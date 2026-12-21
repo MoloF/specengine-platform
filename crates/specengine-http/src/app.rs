@@ -1127,19 +1127,22 @@ async fn check(State(app): State<Shared>, uri: Uri) -> Result<Response, Refusal>
 /// handle as plain `spec verify` judges, git read-only through the
 /// daemon's environment. Any row state is a 200 document; only the CLI's
 /// exit 2, row 3's alone (a config that cannot be used, an incomplete
-/// walk), is a 503.
+/// walk), is a 503. A hub holds no code (docs/features/claims-coverage.md):
+/// there rows 4-6 are `off`, nothing of the code opened.
 async fn health(State(app): State<Shared>, uri: Uri) -> Result<Response, Refusal> {
     let (project, _) = app.project_of(&uri)?;
     args("health", &[], &uri)?;
-    Ok(run_read(project, |env, globals| {
+    let hosted = app.hub.is_some();
+    Ok(run_read(project, move |env, globals| {
         specengine_cli::health(
             env,
             globals,
             &HealthRequest {
                 git: process_git(env),
+                hosted,
             },
         )
-        .map(Outcome::Health)
+        .map(|outcome| Outcome::Health(Box::new(outcome)))
     })
     .await)
 }

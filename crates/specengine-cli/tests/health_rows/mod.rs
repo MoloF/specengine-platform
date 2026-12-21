@@ -38,6 +38,18 @@
 //! example tree, RD-8's byte identity with row 6 measured (the copies
 //! carry `.git`). Row 6 itself: `health_drift`.
 //!
+//! docs/features/claims-coverage.md "Acceptance criteria" (RM-0156, S6):
+//! `UnboundCounts` gains `coverage {code, tests}` last, each
+//! `{selected, bound, percent}` or `null`, and the text a `coverage:` line
+//! after row 5's summary. Every pin of a whole `counts` here carries it
+//! (AC-3's tree is "Data"'s example: code 3 of 5, tests 1 of 5); CV1 on
+//! [`coverage_tree`] against `health_rows/expected.json`, the groups by
+//! the rules selecting a node; CV2 (never a percentage unmeasured, a
+//! `null` group never 0); CV4 inside [`assert_parity`] (each group's
+//! count is `spec refs`' over every relation set, on code-a, its variant,
+//! inkwell, the farm game and the coverage tree) and CV3's CLI half (the
+//! keys in order). CV3's daemon half: `specengine-http`'s `daemon_keys`.
+//!
 //! Non-Latin characters in Rust sources are Unicode escapes (ADR-0024).
 
 use std::collections::BTreeMap;
@@ -48,12 +60,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
+use specengine_cli::{
+    Env, Exit, Globals, HealthRequest, Outcome, health, render_json, render_text,
+};
 use specengine_core::drift::{DriftEvidence, DriftLock, DriftMarker, DriftRow};
 use specengine_core::intake::{Evidence, GapType, IntakeOption, IntakeSeverity};
 use specengine_core::proposal::Author;
 use specengine_store::{
-    ApplyFailure, Choice, Decision, DriftResult, Intake, NewDrift, NewIntake, NewProposal, Place,
-    ProposalKind, ProposalQueue as _, RecordApproval, RecordSeries, SqliteQueue, patch_hash,
+    ApplyFailure, Choice, Decision, DriftResult, GitEnv, Intake, NewDrift, NewIntake, NewProposal,
+    Place, ProposalKind, ProposalQueue as _, RecordApproval, RecordSeries, SqliteQueue, patch_hash,
 };
 
 use super::health_drift::DRIFT_KEYS;
@@ -117,8 +132,13 @@ const PROPOSAL_KEYS: [&str; 6] = [
 ];
 /// `AssumedNode`.
 const NODE_KEYS: [&str; 6] = ["id", "path", "line", "status", "successor", "proposals"];
-/// `UnboundCounts`.
-const UNBOUND_COUNT_KEYS: [&str; 4] = ["rules", "selected", "bound", "unbound"];
+/// `UnboundCounts`; docs/features/claims-coverage.md "Data": `coverage`
+/// last.
+const UNBOUND_COUNT_KEYS: [&str; 5] = ["rules", "selected", "bound", "unbound", "coverage"];
+/// docs/features/claims-coverage.md "Data": `coverage`'s groups.
+const COVERAGE_KEYS: [&str; 2] = ["code", "tests"];
+/// docs/features/claims-coverage.md "Data": a group's figure.
+const COVERAGE_GROUP_KEYS: [&str; 3] = ["selected", "bound", "percent"];
 /// `UnboundRow`.
 const UNBOUND_ROW_KEYS: [&str; 8] = [
     "id", "kind", "title", "path", "line", "rules", "mentions", "markers",
@@ -1336,6 +1356,8 @@ fn amendments_unchanged_by_code_rows() {
                     "assumes: ",
                     "unbound | ",
                     "unbound: ",
+                    // docs/features/claims-coverage.md "Data": row 5's line.
+                    "coverage: ",
                     "drift | ",
                     "drift: ",
                     "code: ",
@@ -2817,9 +2839,13 @@ fn cannot_verify_marker_binds_nothing() {
         &[],
     );
     let (_, _, doc) = document(&home, &ink);
+    // docs/features/claims-coverage.md: by default relations both groups
+    // are listed; no test verifies a quill, so tests is 0 of 2, not null.
     assert_eq!(
         doc["unbound"]["counts"],
-        json!({"rules": 1, "selected": 2, "bound": 1, "unbound": 1})
+        json!({"rules": 1, "selected": 2, "bound": 1, "unbound": 1,
+            "coverage": {"code": {"selected": 2, "bound": 1, "percent": 50},
+                "tests": {"selected": 2, "bound": 0, "percent": 0}}})
     );
     assert_eq!(
         unbound_row(&doc, "QUILL-02")["markers"],
@@ -2846,20 +2872,23 @@ fn cannot_verify_marker_binds_nothing() {
 /// docs/features/usage-orphans.md UO4: row 8 after `code:`, PREM-001 the
 /// one orphan of code-a's five live documents (no link either way, no
 /// child), its tasks `null` with the note (no queue).
+/// docs/features/claims-coverage.md "Data": the tree is its example,
+/// `counts.coverage` code 3 of 5 (LAW-BOUND, LAW-STEP, LAW-ODD) and tests
+/// 1 of 5 (`bounds.rs:4` verifies LAW-BOUND), `health_rows/expected.json`
+/// `ac3`, and the `coverage:` line right after row 5's summary (CV1).
 #[test]
 fn ac_3_tree_document_and_text_are_the_specs_example() {
     let scratch = Scratch::new("health-ac3-golden");
-    let root = tree(&scratch, "code-a", "tally", LAW_RULE, &[]);
-    replace(
-        &root,
-        "crates/tally/src/broken.rs",
-        "// @implements GOAL-01@1",
-        "// @implements LAW-DEFAULT",
-    );
+    let root = ac3_tree(&scratch, "tally", LAW_RULE);
     let documents = check_documents(&scratch.home("checks"), &root);
     let home = scratch.home("fresh");
-    let (run, _, _) = document(&home, &root);
-    let want = r#"{"documents":DOCS,"amendments":[],"notes":[],"code":{"files":8,"rs":7,"ron":1,"skipped":0},"assumes":{"state":"measured","causes":[],"counts":{"markers":2,"rows":1,"pending":0,"as_assumed":0,"otherwise":0,"applied":0,"rejected":0,"unknown":1,"archived":0,"in_question":0},"rows":[{"id":"PR-7","state":"unknown","path":"crates/tally/src/lib.rs","line":13,"column":4,"relation":"implements","proposal":null,"node":null}]},"unbound":{"state":"measured","causes":[],"counts":{"rules":1,"selected":5,"bound":3,"unbound":2},"rows":[{"id":"LAW-SOURCE","kind":"law","title":"Source","path":"docs/spec/limits.md","line":12,"rules":[1],"mentions":0,"markers":[]},{"id":"LAW-DEFAULT","kind":"law","title":"Default","path":"docs/spec/limits.md","line":16,"rules":[1],"mentions":0,"markers":[{"path":"crates/tally/src/broken.rs","line":4,"column":4,"relation":"implements","id_state":"resolved","binding":"cannot_verify","reason":"cannot_verify"}]}]},"drift":{"state":"cannot","causes":["no git repository was found for the root, or git could not read it"],"counts":null,"rows":null,"tested":null,"notes":[]},"orphans":{"live":5,"rows":[{"name":"PREM-001","id":"PREM-001","kind":"premise","title":"Callers step from one thread","path":"docs/records/PREM-001.md","line":1,"status":null,"tasks":null,"tasks_open":null}],"notes":["orphans: no queue yet: no task read"]}}"#;
+    let (run, _, value) = document(&home, &root);
+    assert_eq!(
+        value["unbound"]["counts"]["coverage"],
+        coverage_expected()["ac3"],
+        "health_rows/expected.json"
+    );
+    let want = r#"{"documents":DOCS,"amendments":[],"notes":[],"code":{"files":8,"rs":7,"ron":1,"skipped":0},"assumes":{"state":"measured","causes":[],"counts":{"markers":2,"rows":1,"pending":0,"as_assumed":0,"otherwise":0,"applied":0,"rejected":0,"unknown":1,"archived":0,"in_question":0},"rows":[{"id":"PR-7","state":"unknown","path":"crates/tally/src/lib.rs","line":13,"column":4,"relation":"implements","proposal":null,"node":null}]},"unbound":{"state":"measured","causes":[],"counts":{"rules":1,"selected":5,"bound":3,"unbound":2,"coverage":{"code":{"selected":5,"bound":3,"percent":60},"tests":{"selected":5,"bound":1,"percent":20}}},"rows":[{"id":"LAW-SOURCE","kind":"law","title":"Source","path":"docs/spec/limits.md","line":12,"rules":[1],"mentions":0,"markers":[]},{"id":"LAW-DEFAULT","kind":"law","title":"Default","path":"docs/spec/limits.md","line":16,"rules":[1],"mentions":0,"markers":[{"path":"crates/tally/src/broken.rs","line":4,"column":4,"relation":"implements","id_state":"resolved","binding":"cannot_verify","reason":"cannot_verify"}]}]},"drift":{"state":"cannot","causes":["no git repository was found for the root, or git could not read it"],"counts":null,"rows":null,"tested":null,"notes":[]},"orphans":{"live":5,"rows":[{"name":"PREM-001","id":"PREM-001","kind":"premise","title":"Callers step from one thread","path":"docs/records/PREM-001.md","line":1,"status":null,"tasks":null,"tasks_open":null}],"notes":["orphans: no queue yet: no task read"]}}"#;
     assert_eq!(
         run.stdout,
         format!("{}\n", want.replace("DOCS", &documents.to_string()))
@@ -2876,6 +2905,7 @@ fn ac_3_tree_document_and_text_are_the_specs_example() {
              assumes: 1 rows of 2 markers: 0 pending, 0 as_assumed, 0 otherwise, 0 applied, \
              0 rejected, 1 unknown, 0 archived, 0 in_question\n\
              unbound: 2 of 5 selected nodes, 1 rules\n\
+             coverage: code 3 of 5 (60 %), tests 1 of 5 (20 %)\n\
              drift: cannot: no git repository was found for the root, or git could not read it\n\
              code: 8 files (.rs 7, .ron 1), skipped 0\n\
              orphans: 1 of 5 live documents link to nothing\n\
@@ -2918,9 +2948,12 @@ fn ron_ambiguous_marker_binds() {
         "{}",
         doc["unbound"]
     );
+    // docs/features/claims-coverage.md: `configures` alone lists no tests
+    // relation: tests `null`; code the two bound.
     assert_eq!(
         doc["unbound"]["counts"],
-        json!({"rules": 1, "selected": 5, "bound": 2, "unbound": 3})
+        json!({"rules": 1, "selected": 5, "bound": 2, "unbound": 3,
+            "coverage": {"code": {"selected": 5, "bound": 2, "percent": 40}, "tests": null}})
     );
 }
 
@@ -3114,9 +3147,13 @@ fn ambiguous_id_counts_each_holder() {
     );
     let home = scratch.home("default");
     let (_, _, doc) = document(&home, &by_default);
+    // docs/features/claims-coverage.md: the implements binds each holder
+    // in the code group; GOAL-01 alone is verified (`counter.rs:77`).
     assert_eq!(
         doc["unbound"]["counts"],
-        json!({"rules": 1, "selected": 3, "bound": 3, "unbound": 0}),
+        json!({"rules": 1, "selected": 3, "bound": 3, "unbound": 0,
+            "coverage": {"code": {"selected": 3, "bound": 3, "percent": 100},
+                "tests": {"selected": 3, "bound": 1, "percent": 33}}}),
         "{}",
         doc["unbound"]
     );
@@ -3427,19 +3464,17 @@ fn assert_parity(scratch: &Scratch, label: &str, root: &Path, kinds: &[&str], re
         let unbound = &doc["unbound"];
         assert_eq!(unbound["state"], "measured", "{context}: {unbound}");
         assert_eq!(unbound["rows"], Value::Array(want.clone()), "{context}");
+        // docs/features/claims-coverage.md CV4: each group's figure is
+        // `spec refs`' for the rule's relations.
         assert_eq!(
             unbound["counts"],
             json!({"rules": 1, "selected": nodes.len(), "bound": nodes.len() - want.len(),
-                "unbound": want.len()}),
+                "unbound": want.len(), "coverage": predicted_coverage(&nodes, &[set])}),
             "{context}"
         );
         let ordered = ordered.get("unbound");
         assert_eq!(ordered.keys(), ROW_KEYS, "{context}");
-        assert_eq!(
-            ordered.get("counts").keys(),
-            UNBOUND_COUNT_KEYS,
-            "{context}"
-        );
+        assert_coverage_keys(ordered.get("counts"), &context);
         for row in ordered.get("rows").items() {
             assert_eq!(row.keys(), UNBOUND_ROW_KEYS, "{context}");
             for entry in row.get("markers").items() {
@@ -3487,13 +3522,75 @@ fn assert_parity(scratch: &Scratch, label: &str, root: &Path, kinds: &[&str], re
         })
         .collect();
     assert_eq!(got, want, "{label}: six rules");
+    // CV4 with six rules on every node: a group takes the relations of
+    // every rule listing one of its own.
+    let sets: Vec<&[&str]> = RELATION_SETS
+        .iter()
+        .map(|relations| (*relations).unwrap_or(&DEFAULT_RELATIONS))
+        .collect();
     assert_eq!(
         doc["unbound"]["counts"],
         json!({"rules": 6, "selected": nodes.len(), "bound": nodes.len() - want.len(),
-            "unbound": want.len()}),
+            "unbound": want.len(), "coverage": predicted_coverage(&nodes, &sets)}),
         "{label}"
     );
     write(root, "specengine.toml", &config);
+}
+
+/// docs/features/claims-coverage.md "Description and interactions": the
+/// two groups and their relations; `assumes` belongs to neither.
+const GROUPS: [(&str, &[&str]); 2] = [
+    ("code", &["implements", "configures"]),
+    ("tests", &["verifies"]),
+];
+
+/// `coverage` as `spec refs` predicts it (CV4, "Parity") for `nodes`
+/// (their `spec refs` blocks), every one selected by each rule of
+/// `rules` (one relation set each): per group, `null` when no rule lists
+/// a relation of it, else every node selected and bound the nodes whose
+/// block lists a marker of a listed group relation that binds
+/// ([`reason`] `None`), percent floor(bound * 100 / selected).
+fn predicted_coverage(nodes: &[Value], rules: &[&[&str]]) -> Value {
+    let mut out = serde_json::Map::new();
+    for (name, group) in GROUPS {
+        let listed: Vec<&str> = group
+            .iter()
+            .copied()
+            .filter(|relation| rules.iter().any(|rule| rule.contains(relation)))
+            .collect();
+        let figure = if listed.is_empty() {
+            Value::Null
+        } else {
+            let bound = nodes
+                .iter()
+                .filter(|node| {
+                    node["markers"]
+                        .as_array()
+                        .expect("markers")
+                        .iter()
+                        .any(|entry| reason(entry, &listed).is_none())
+                })
+                .count();
+            json!({"selected": nodes.len(), "bound": bound,
+                "percent": bound * 100 / nodes.len()})
+        };
+        out.insert(name.to_owned(), figure);
+    }
+    Value::Object(out)
+}
+
+/// CV3's CLI half: a measured `counts`' keys in "Data"'s order, then
+/// `coverage`'s, then each group's that is not `null`.
+fn assert_coverage_keys(counts: &J, context: &str) {
+    assert_eq!(counts.keys(), UNBOUND_COUNT_KEYS, "{context}");
+    let coverage = counts.get("coverage");
+    assert_eq!(coverage.keys(), COVERAGE_KEYS, "{context}");
+    for name in COVERAGE_KEYS {
+        let figure = coverage.get(name);
+        if *figure != J::Null {
+            assert_eq!(figure.keys(), COVERAGE_GROUP_KEYS, "{context}: {name}");
+        }
+    }
 }
 
 /// AC-4 (TE-2): on `fixtures/code-a` as shipped and on its variant holding
@@ -3593,6 +3690,397 @@ fn bound_markers_sit_on_mapped_units() {
         .map(|item| item["line"].as_u64().expect("line"))
         .collect();
     assert_eq!(lines, [2, 4, 12], "look, body, look_body: {reasons}");
+}
+
+// ------------------------------------------------------------ claims-coverage: CV1, CV2, CV4
+
+/// `health_rows/expected.json`: CV1's oracle, `counts.coverage` of AC-3's
+/// tree (`ac3`, "Data"'s example) and of [`coverage_tree`] (`cv1`), worked
+/// out by hand from the trees' markers (`fixtures/code-a/expected.json`).
+fn coverage_expected() -> Value {
+    serde_json::from_str(include_str!("expected.json")).expect("health_rows/expected.json")
+}
+
+/// AC-3's tree: code-a with `broken.rs:4` naming `LAW-DEFAULT` (a broken
+/// item's marker), `tail` appended to its config.
+fn ac3_tree(scratch: &Scratch, dir: &str, tail: &str) -> PathBuf {
+    let root = tree(scratch, "code-a", dir, tail, &[]);
+    replace(
+        &root,
+        "crates/tally/src/broken.rs",
+        "// @implements GOAL-01@1",
+        "// @implements LAW-DEFAULT",
+    );
+    root
+}
+
+/// "Fixture"'s two laws, appended to `docs/spec/limits.md`.
+const COVERAGE_LAWS: &str = "\n## Tested {#LAW-TESTED}\n\nA test alone pins one step.\n\n\
+                             ## Named {#LAW-NAMED}\n\nA note alone names the reset.\n";
+
+/// A test verifying `LAW-TESTED`, nothing else naming it.
+const CHECKS_RS: &str = "use tally_kit::Tally;\n\n// @verifies LAW-TESTED\n#[test]\n\
+                         fn steps_once() {\n    let mut tally = Tally::default();\n    \
+                         tally.step();\n    assert_eq!(tally.value(), 1);\n}\n";
+
+/// A comment naming `LAW-NAMED` (a mention), nothing else naming it.
+const NAMED_RS: &str = "// Resets as LAW-NAMED says.\npub fn named() -> u32 {\n    0\n}\n";
+
+/// docs/features/claims-coverage.md "Data" (its fixture): AC-3's tree ([`ac3_tree`])
+/// gaining `LAW-TESTED`, bound by a test alone
+/// (`crates/tally/tests/checks.rs`), and `LAW-NAMED`, carrying a mention
+/// alone (`crates/tally/src/named.rs`); `tail` appended to its config.
+fn coverage_tree(scratch: &Scratch, dir: &str, tail: &str) -> PathBuf {
+    let root = ac3_tree(scratch, dir, tail);
+    append(&root, "docs/spec/limits.md", COVERAGE_LAWS);
+    write(&root, "crates/tally/tests/checks.rs", CHECKS_RS);
+    write(&root, "crates/tally/src/named.rs", NAMED_RS);
+    root
+}
+
+/// CV1 ("Coverage per group"): on the coverage tree, laws by default
+/// relations, `spec health --json`'s `unbound.counts` is `{rules 1,
+/// selected 7, bound 4, unbound 3}` and its `coverage`
+/// `health_rows/expected.json` `cv1`: code 3 of 7 (42: LAW-BOUND,
+/// LAW-STEP, LAW-ODD), tests 2 of 7 (28: LAW-BOUND, LAW-TESTED), keys in
+/// "Data"'s order; `LAW-NAMED` is unbound with its one mention; the text
+/// prints `coverage: code 3 of 7 (42 %), tests 2 of 7 (28 %)` right after
+/// row 5's summary, once; a repeat gives the same bytes. The fixture is
+/// first checked against `spec refs`: LAW-TESTED's one marker a binding
+/// `verifies`, LAW-NAMED's block a mention and no marker. M: a mention
+/// counted as bound (LAW-NAMED counts); a percentage rounded, not floored.
+#[test]
+fn coverage_per_group_on_the_fixture() {
+    let scratch = Scratch::new("coverage-cv1");
+    let root = coverage_tree(&scratch, "tally", LAW_RULE);
+    let home = scratch.home("h");
+    let tested = refs_node(&home, &root, "LAW-TESTED");
+    let markers = tested["markers"].as_array().expect("markers");
+    assert_eq!(markers.len(), 1, "{tested}");
+    assert_eq!(markers[0]["relation"], "verifies", "{tested}");
+    assert_eq!(
+        markers[0]["path"], "crates/tally/tests/checks.rs",
+        "{tested}"
+    );
+    assert!(
+        reason(&markers[0], &DEFAULT_RELATIONS).is_none(),
+        "it binds: {tested}"
+    );
+    let named = refs_node(&home, &root, "LAW-NAMED");
+    assert_eq!(named["markers"], json!([]), "{named}");
+    assert_eq!(
+        named["mentions"].as_array().map(Vec::len),
+        Some(1),
+        "{named}"
+    );
+
+    let (run, ordered, doc) = document(&home, &root);
+    let unbound = &doc["unbound"];
+    assert_eq!(unbound["state"], "measured", "{unbound}");
+    assert_eq!(
+        unbound["counts"],
+        json!({"rules": 1, "selected": 7, "bound": 4, "unbound": 3,
+            "coverage": coverage_expected()["cv1"]}),
+        "health_rows/expected.json: {unbound}"
+    );
+    assert_coverage_keys(ordered.get("unbound").get("counts"), "CV1");
+    assert_eq!(
+        row_ids(unbound),
+        ["LAW-SOURCE", "LAW-DEFAULT", "LAW-NAMED"],
+        "{unbound}"
+    );
+    let named_row = unbound_row(&doc, "LAW-NAMED");
+    assert_eq!(named_row["mentions"], 1, "{named_row}");
+    assert_eq!(named_row["markers"], json!([]), "{named_row}");
+
+    let lines = text(&home, &root);
+    let all: Vec<&str> = lines.stdout.lines().collect();
+    let at = all
+        .iter()
+        .position(|line| *line == "unbound: 3 of 7 selected nodes, 1 rules")
+        .unwrap_or_else(|| panic!("row 5's summary: {}", lines.stdout));
+    assert_eq!(
+        all.get(at + 1).copied(),
+        Some("coverage: code 3 of 7 (42 %), tests 2 of 7 (28 %)"),
+        "{}",
+        lines.stdout
+    );
+    assert_eq!(lines_with(&lines, "coverage").len(), 1, "{}", lines.stdout);
+    let (again, _, _) = document(&home, &root);
+    assert_eq!(again.stdout, run.stdout, "one state, one document");
+    assert_eq!(
+        text(&home, &root).stdout,
+        lines.stdout,
+        "one state, one text"
+    );
+}
+
+/// A law configured alone, by a constant: appended to `limits.md`.
+const CONF_LAW: &str = "\n## Configured {#LAW-CONF}\n\nA constant alone sets the step.\n";
+/// The constant configuring `LAW-CONF`, nothing else naming it.
+const CONF_RS: &str = "// @configures LAW-CONF\npub const STEP: u32 = 1;\n";
+
+/// CV1, "Description": a group's `selected` are the nodes a rule
+/// selecting them lists a group relation for, its `bound` only by such a
+/// rule's relations. AC-3's tree with `LAW-CONF` (bound by a `configures`
+/// alone, `conf.rs`), laws by `implements`, pieces by `verifies`: code 3
+/// of the 6 laws (LAW-CONF not: its rule lists no `configures`), tests 1
+/// of the 2 pieces (PIECE-COUNTER's `bounds.rs:1`); laws by `implements`
+/// and `configures`: code 4 of 6 (66, floored). M: a group over every
+/// selected node once any rule lists its relation (8 each); a node bound
+/// by a group relation its rules do not list (code 4 of 6 with
+/// `implements` alone); the percentage over row 5's `selected`.
+#[test]
+fn coverage_group_counts_the_nodes_its_rules_select() {
+    let scratch = Scratch::new("coverage-groups");
+    let pieces = "\n[[health.bound]]\nkinds = [\"piece\"]\nrelations = [\"verifies\"]\n";
+    for (dir, laws, counts, line) in [
+        (
+            "implements",
+            "[\"implements\"]",
+            json!({"rules": 2, "selected": 8, "bound": 4, "unbound": 4,
+                "coverage": {"code": {"selected": 6, "bound": 3, "percent": 50},
+                    "tests": {"selected": 2, "bound": 1, "percent": 50}}}),
+            "coverage: code 3 of 6 (50 %), tests 1 of 2 (50 %)",
+        ),
+        (
+            "code-group",
+            "[\"implements\", \"configures\"]",
+            json!({"rules": 2, "selected": 8, "bound": 5, "unbound": 3,
+                "coverage": {"code": {"selected": 6, "bound": 4, "percent": 66},
+                    "tests": {"selected": 2, "bound": 1, "percent": 50}}}),
+            "coverage: code 4 of 6 (66 %), tests 1 of 2 (50 %)",
+        ),
+    ] {
+        let tail = format!("\n[[health.bound]]\nkinds = [\"law\"]\nrelations = {laws}\n{pieces}");
+        let root = ac3_tree(&scratch, dir, &tail);
+        append(&root, "docs/spec/limits.md", CONF_LAW);
+        write(&root, "crates/tally/src/conf.rs", CONF_RS);
+        let home = scratch.home(dir);
+        let conf = refs_node(&home, &root, "LAW-CONF");
+        let markers = conf["markers"].as_array().expect("markers");
+        assert_eq!(markers.len(), 1, "{conf}");
+        assert!(
+            reason(&markers[0], &["configures"]).is_none(),
+            "a binding configures: {conf}"
+        );
+        let (_, _, doc) = document(&home, &root);
+        assert_eq!(
+            doc["unbound"]["counts"], counts,
+            "{dir}: {}",
+            doc["unbound"]
+        );
+        assert_eq!(lines_with(&text(&home, &root), "coverage"), [line], "{dir}");
+    }
+}
+
+/// CV2 ("Never a percentage unmeasured", "Rules and edge cases"): on
+/// AC-3's tree, row 5 `not_configured` (no rule), `off` (a rule, no
+/// `[code]`) and `cannot` (a malformed rule): `counts` `null`, no
+/// `coverage` key in the document, no `%` and no `coverage` line on
+/// stdout. Measured, a group no rule lists a relation of is `null`, never
+/// 0, and left out of the line: `implements` alone `tests` `null`
+/// (`coverage: code 3 of 5 (60 %)`), `verifies` alone `code` `null`
+/// (`coverage: tests 1 of 5 (20 %)`), `assumes` alone both, no `%` at
+/// all (and, as built, no line). M: `0 %` printed for a `null` group; a
+/// `null` group written `{0, 0, 0}`; coverage under `off`.
+#[test]
+fn coverage_never_a_percentage_unmeasured() {
+    let scratch = Scratch::new("coverage-cv2");
+    let no_rule = ac3_tree(&scratch, "no-rule", "");
+    let off = ac3_tree(&scratch, "off", "");
+    drop_code_table(&off);
+    append_config(&off, LAW_RULE);
+    let cannot = ac3_tree(&scratch, "cannot", "\n[[health.bound]]\nkinds = 3\n");
+    for (root, state) in [
+        (&no_rule, "not_configured"),
+        (&off, "off"),
+        (&cannot, "cannot"),
+    ] {
+        let home = scratch.home(state);
+        let (run, _, doc) = document(&home, root);
+        assert_eq!(doc["unbound"]["state"], state, "{}", doc["unbound"]);
+        assert_eq!(doc["unbound"]["counts"], Value::Null, "{state}");
+        assert!(
+            !run.stdout.contains("\"coverage\""),
+            "{state}: {}",
+            run.stdout
+        );
+        let lines = text(&home, root);
+        assert!(!lines.stdout.contains('%'), "{state}: {}", lines.stdout);
+        assert_eq!(
+            lines_with(&lines, "coverage"),
+            Vec::<String>::new(),
+            "{state}"
+        );
+    }
+
+    for (dir, relations, coverage, line) in [
+        (
+            "implements",
+            "[\"implements\"]",
+            json!({"code": {"selected": 5, "bound": 3, "percent": 60}, "tests": null}),
+            Some("coverage: code 3 of 5 (60 %)"),
+        ),
+        (
+            "verifies",
+            "[\"verifies\"]",
+            json!({"code": null, "tests": {"selected": 5, "bound": 1, "percent": 20}}),
+            Some("coverage: tests 1 of 5 (20 %)"),
+        ),
+        (
+            "assumes",
+            "[\"assumes\"]",
+            json!({"code": null, "tests": null}),
+            None,
+        ),
+    ] {
+        let tail = format!("\n[[health.bound]]\nkinds = [\"law\"]\nrelations = {relations}\n");
+        let root = ac3_tree(&scratch, dir, &tail);
+        let home = scratch.home(dir);
+        let (_, ordered, doc) = document(&home, &root);
+        assert_eq!(doc["unbound"]["state"], "measured", "{dir}");
+        assert_eq!(
+            doc["unbound"]["counts"]["coverage"], coverage,
+            "{dir}: {}",
+            doc["unbound"]
+        );
+        assert_coverage_keys(ordered.get("unbound").get("counts"), dir);
+        let lines = text(&home, &root);
+        let printed = lines_with(&lines, "coverage");
+        match line {
+            Some(line) => assert_eq!(printed, [line], "{dir}: {}", lines.stdout),
+            None => {
+                assert!(!lines.stdout.contains('%'), "{dir}: {}", lines.stdout);
+                assert_eq!(printed, Vec::<String>::new(), "{dir}");
+            }
+        }
+    }
+}
+
+/// CV4 ("Parity") on the coverage tree: for every node of code-a's kinds
+/// (its ten and the two laws "Fixture" adds), per relation set and with
+/// the six at once, each group's figure is `spec refs <node> --json`'s
+/// ([`assert_parity`], [`predicted_coverage`]); the same parity runs on
+/// code-a, its variant, inkwell and the farm game
+/// ([`unbound_is_refs_parity_on_code_a`],
+/// [`unbound_is_refs_parity_on_a_second_project`]). M: a group bound by a
+/// `cannot_verify` or mention-only node.
+#[test]
+fn coverage_is_refs_parity_on_the_coverage_tree() {
+    let scratch = Scratch::new("coverage-cv4");
+    let root = coverage_tree(&scratch, "tally", "");
+    let references: Vec<&str> = CODE_A_REFERENCES
+        .iter()
+        .copied()
+        .chain(["LAW-TESTED", "LAW-NAMED"])
+        .collect();
+    assert_parity(&scratch, "cv4", &root, &CODE_A_KINDS, &references);
+}
+
+/// Rows 4-6 on a hub: the one cause (`health_code.rs` `HOSTED`).
+const HOSTED: &str = "a hub holds no code: the code layer is off";
+
+/// `health()` on `root` with a fresh `HOME` of `home`, `hosted` as given:
+/// the outcome, its document as a value, its text.
+fn library_health(root: &Path, home: &Path, hosted: bool) -> (Outcome, Value, String) {
+    let outcome = health(
+        &Env {
+            cwd: root.to_path_buf(),
+            home: Some(home.as_os_str().to_owned()),
+            xdg_data_home: None,
+        },
+        &Globals::default(),
+        &HealthRequest {
+            git: GitEnv::new(root.to_path_buf(), [("HOME", home.as_os_str().to_owned())]),
+            hosted,
+        },
+    )
+    .expect("the library answers");
+    let outcome = Outcome::Health(Box::new(outcome));
+    let document = serde_json::from_str(render_json(&outcome).trim_end()).expect("JSON");
+    let text = render_text(&outcome);
+    (outcome, document, text)
+}
+
+/// docs/features/claims-coverage.md "Description and interactions" ("A hub
+/// holds no code: off there"), iteration 2: `health()` with `hosted: true`
+/// on the coverage tree (`[code]` and a rule on its laws) gives rows 4, 5
+/// and 6 `off` with the one cause [`HOSTED`], `counts` and `rows` null,
+/// `code` null, no `coverage` key, no `%`, no `coverage:` or `code:` line,
+/// the text's `assumes: off: …`, `unbound: off: …`, `drift: off: …` in
+/// that order, no stderr line of rows 4-6, exit 0; rows 3 and 8 are the
+/// terminal's (`hosted: false`, which measures the same tree, CV1's
+/// coverage). A malformed `[code]` (`roots` a string): `off` on a hub,
+/// `cannot` on a terminal. M: `hosted` ignored.
+#[test]
+fn a_hub_holds_no_code_rows_4_to_6_off() {
+    let scratch = Scratch::new("coverage-hosted");
+    let root = coverage_tree(&scratch, "tally", LAW_RULE);
+    let off = json!({"state": "off", "causes": [HOSTED], "counts": null, "rows": null});
+    let off_drift = json!({"state": "off", "causes": [HOSTED], "counts": null, "rows": null,
+        "tested": null, "notes": []});
+    let (outcome, hub, text) = library_health(&root, &scratch.home("hub"), true);
+    assert_eq!(hub["code"], Value::Null, "{hub}");
+    assert_eq!(hub["assumes"], off, "{hub}");
+    assert_eq!(hub["unbound"], off, "{hub}");
+    assert_eq!(hub["drift"], off_drift, "{hub}");
+    assert!(!hub.to_string().contains("\"coverage\""), "{hub}");
+    assert!(!text.contains('%'), "{text}");
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("coverage") || line.starts_with("code: ")),
+        "{text}"
+    );
+    let want = [
+        format!("assumes: off: {HOSTED}"),
+        format!("unbound: off: {HOSTED}"),
+        format!("drift: off: {HOSTED}"),
+    ];
+    let at = lines
+        .iter()
+        .position(|line| *line == want[0])
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(lines[at..at + 3], want, "{text}");
+    let stderr = outcome.stderr_lines();
+    assert!(
+        !stderr.iter().any(|line| {
+            [
+                "note: assumes",
+                "note: unbound",
+                "note: drift",
+                "note: code",
+            ]
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
+                || line.contains(HOSTED)
+        }),
+        "{stderr:?}"
+    );
+    assert_eq!(outcome.exit(), Exit::Answered);
+
+    let (_, terminal, _) = library_health(&root, &scratch.home("terminal"), false);
+    assert_eq!(terminal["unbound"]["state"], "measured", "{terminal}");
+    assert_eq!(
+        terminal["unbound"]["counts"]["coverage"],
+        coverage_expected()["cv1"]
+    );
+    for key in ["documents", "amendments", "notes", "orphans"] {
+        assert_eq!(hub[key], terminal[key], "row {key}");
+    }
+
+    replace(
+        &root,
+        "specengine.toml",
+        "roots   = [\"crates\", \"data\", \"tools/loose.rs\"]",
+        "roots   = \"crates\"",
+    );
+    let (_, hub, _) = library_health(&root, &scratch.home("hub-bad"), true);
+    assert_eq!(hub["unbound"], off, "a malformed [code] on a hub: {hub}");
+    let (_, terminal, _) = library_health(&root, &scratch.home("terminal-bad"), false);
+    assert_eq!(terminal["unbound"]["state"], "cannot", "{terminal}");
 }
 
 // ------------------------------------------------------------ RD-8, RD-9, AC-1, AC-2, RD-11

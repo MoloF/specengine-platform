@@ -180,6 +180,10 @@ const LATER: &[&str] = &[
     // root's place to a document's path with `/`. No SCIP descriptor.
     "crates/specengine-cli/src/promote.rs",
     "crates/specengine-store/src/promoted.rs",
+    // docs/features/bundle-claims.md "Rules and edge cases": a RON path
+    // encloses another by whole segments, the byte after it `.`, `[` or
+    // `{` (`root.a` encloses `root.a.b`, `root.a[0]`); no SCIP descriptor.
+    "crates/specengine-cli/src/bundle_claims.rs",
 ];
 
 /// R10's Cargo words: no literal of the store, core or CLI holds one.

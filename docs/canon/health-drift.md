@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [crates/specengine-cli, crates/specengine-http, ui]
 owner: owner
-reviewed: 2026-10-21
+reviewed: 2026-12-20
 ---
 
 # Health's row 6: drift
@@ -16,9 +16,9 @@ Visibility only (ADR-0012, ADR-0047): never verify's mode, verdict, hint, mode n
 
 ## Reading
 
-`health(&Env, &Globals, &HealthRequest {git})`: `git` is the caller's `GitEnv` (the CLI and the route pass `process_git(env)`; the library never calls it). Row 6 runs after rows 4-5, from the same config bytes:
+`health(&Env, &Globals, &HealthRequest {git, hosted})`: `git` is the caller's `GitEnv` (the CLI and the route pass `process_git(env)`; the library never calls it). Row 6 runs after rows 4-5, from the same config bytes:
 
-- **No `[code]`**: `off`, rows 4-5's sentence as its cause; nothing read.
+- **A hub, then no `[code]`**: `off`, rows 4-5's sentence as its cause (`health-code.md` "Reading"); nothing read, no git run.
 - **Plain's reads**: verify's own `plain_reads`: `[code]` and `[verify]` (1), git (4: no worktree, no `git`, a failure), the lock (5: unmerged; 6: unreadable, invalid, format 1, another recipe).
 - **One handle** (`health_code.rs` `CodeShare`): rows 4-5's `open_code` (`open_index`, `indexed_in`, `refresh_code`, `require_complete`) stays open for row 6 as `SharedIndex {index, input}`. Rows 4-5's own read of it, `read_stored` (`code_refs`), is separate: its failure leaves row 6 measured. A failing `open_code` step is row 6's cause too, in plain's order: an unknown `[code] frameworks` name (1), the walk gap (3), any other (8: HOME, the data directory, a refresh). A `[code]` that does not read opens nothing (`Unread`): plain's read names it.
 - **Whole-key selection** (`bindings.rs` `judge_every_key`, beside `judge_set`): from one read snapshot of the refreshed index, the file of every `spec.lock` entry and of every stored marker, whatever its ID state (`queue`, `other_project` markers counted `skipped`, as plain counts them). The lock is uncut and no node filter (`key_set_nodes`) applies: dangling, bare `""` and `node_gone` rows stay, as plain keeps them. `read_selection` reads each file again and checks its stored BLAKE3; a mismatch refreshes the code index once more and reads the selection again; a second mismatch is a walk gap (3).
@@ -30,7 +30,7 @@ Visibility only (ADR-0012, ADR-0047): never verify's mode, verdict, hint, mode n
 
 | Key | `measured` | `off`, `cannot` |
 |---|---|---|
-| `state` | `"measured"` | `"off"` (no `[code]`), `"cannot"` |
+| `state` | `"measured"` | `"off"` (a hub, no `[code]`), `"cannot"` |
 | `causes` | `[]` | the cause lines (plain's `cannot:` lines less `cannot: `) |
 | `counts` | verify's JSON `counts`, verbatim (`counts_json`): `{rows, ok, fix, check, cannot, pre_existing, skipped}`, `pre_existing` always 0 | `null` |
 | `rows` | verify's rows whose `class` is not `null` (never `ok`): its 17 keys in its order, its row order, uncut | `null` |
@@ -39,7 +39,7 @@ Visibility only (ADR-0012, ADR-0047): never verify's mode, verdict, hint, mode n
 
 Never 0, never partial: a run cause leaves `counts`, `rows` and `tested` `null`, never an unjudged list. A `cannot_verify` row (class `cannot`) is a row; the row state `cannot` is not. Left out: verify's `mode`, `base`, `task`, `node`, `symbol`, `verdict`, `cascade`, `delta`, `omitted`, `cannot` (it is `causes`), its hints. Without `spec.lock` every binding is `unlocked` (Check): the flood before the first accept.
 
-Key sets (`fixtures/daemon-keys.json`, 81): `HealthReport` 7; after `TestedRow` (reused), `HealthDrift` 6, `DriftCounts` 7, `DriftRow` 17 (verify's row), `DriftMarker` (`line, rev`), `DriftLock` (`rev, commit, verified_at`), `DriftLevels` (`lock, markers, changed`). The row's anchor and place stay unpinned (verify's goldens pin them). Core's `drift::DriftRow` is the 15-key stored-evidence view, never this row.
+Key sets (`fixtures/daemon-keys.json`, 195): `HealthReport` 7; after `TestedRow` (reused), `HealthDrift` 6, `DriftCounts` 7, `DriftRow` 17 (verify's row), `DriftMarker` (`line, rev`), `DriftLock` (`rev, commit, verified_at`), `DriftLevels` (`lock, markers, changed`). The row's anchor and place stay unpinned (verify's goldens pin them). Core's `drift::DriftRow` is the 15-key stored-evidence view, never this row.
 
 ## Text
 
@@ -77,7 +77,7 @@ Causes as plain words them: `` `git` could not be run: no `git` program was foun
 
 ## Route
 
-`GET /api/projects/:p/health` (`health.md` "Route"): the CLI's bytes; any row-6 state is a 200, a 503 only row 3's exit 2. The handler passes `HealthRequest { git: process_git(env) }` and spawns verify's read-only git in the project's turn (`serve.md` "Concurrency"): `rev-parse`, the unmerged check, `hash-object --no-filters --stdin-paths`, never `-w`. No query, route, event or SSE subscription.
+`GET /api/projects/:p/health` (`health.md` "Route"): the CLI's bytes; any row-6 state is a 200, a 503 only row 3's exit 2. The handler passes `HealthRequest { git: process_git(env), hosted: app.hub.is_some() }` and, but on a hub (row 6 `off`), spawns verify's read-only git in the project's turn (`serve.md` "Concurrency"): `rev-parse`, the unmerged check, `hash-object --no-filters --stdin-paths`, never `-w`. No query, route, event or SSE subscription.
 
 ## UI
 
@@ -95,7 +95,7 @@ Causes as plain words them: `` `git` could not be run: no `git` program was foun
 | Module | What it does |
 |---|---|
 | CLI `health_drift.rs` | `HealthDrift`; `drift_row(project, text, git, CodeShare)`: plain's reads, the whole-key judge, `tested_entries`, `concluded`, the projection; `drift_lines`, `drift_summary`, the notes |
-| CLI `health.rs` | `HealthRequest {git}`, `HealthOutcome.drift`, the key last, the text order |
+| CLI `health.rs` | `HealthRequest {git, hosted}`, `HealthOutcome.drift`, the key last, the text order |
 | CLI `health_code.rs` | `code_rows(..) -> (CodeRows, CodeShare)`; `CodeShare {Off, Unread, Failed(RunCause), Open(SharedIndex)}`; `open_code`, `read_stored`; `code_line` |
 | CLI `bindings.rs` | `read_selection` (the BLAKE3 recheck, one re-refresh; `set_files` too), `KeyScope`, `KeysJudged {judged, tree}`, `judge_every_key`, `every_key_file` |
 | CLI `verify.rs` | `CountsJson::of` (verify's JSON too), `counts_json` (`Counts` stays private), `moved_ok`, `moved_suffix`; `row_block`, `VerifyOutcome::notes` `pub(crate)` |
@@ -103,4 +103,4 @@ Causes as plain words them: `` `git` could not be run: no `git` program was foun
 
 ## Tests
 
-CLI `tests/health_drift/` (in `tests/health.rs`): parity with plain verify over five corpora, no `ok` row, only unverified `tested`, the prefixed lines, run causes never 0, no exit 1 or verdict under any mode, the index left fresh, the caller's `GitEnv`; `health_drift_cost` (`#[ignore]`); `health_rows/` (read-only, determinism, the scan forbidding `verify_as`), `code_refs_walk.rs` (`NEW_MODULES` 18); http `tests/health.rs` (parity, a `cannot` row 6 a 200, no `git`), `daemon_keys.rs` (81 sets); UI `provisional`, `daemonKeys`, `mocks/health`, `HealthView` ("row 6: drift"), `labels`, `health.smoke`, `health.live`, `policy` (AC-U6; Health sorts only in `findings.ts`). TE-7, manual (`#[ignore]`): CLI and http `health_code_pilot.rs` (row 6's state, counts, ms). Untested, no deterministic trigger: the selection's store read (8), a file changed twice (3), a queue cause leaving row 6 measured.
+CLI `tests/health_drift/` (in `tests/health.rs`): parity with plain verify over five corpora, no `ok` row, only unverified `tested`, the prefixed lines, run causes never 0, no exit 1 or verdict under any mode, the index left fresh, the caller's `GitEnv`; `health_drift_cost` (`#[ignore]`); `health_rows/` (read-only, determinism, the scan forbidding `verify_as`), `code_refs_walk.rs` (`NEW_MODULES` 18); http `tests/health.rs` (parity, a `cannot` row 6 a 200, no `git`, a hub's `off`), `daemon_keys.rs` (195 sets); UI `provisional`, `daemonKeys`, `mocks/health`, `HealthView` ("row 6: drift"), `labels`, `health.smoke`, `health.live`, `policy` (AC-U6; Health sorts only in `findings.ts`). TE-7, manual (`#[ignore]`): CLI and http `health_code_pilot.rs` (row 6's state, counts, ms). Untested, no deterministic trigger: the selection's store read (8), a file changed twice (3), a queue cause leaving row 6 measured.

@@ -7,9 +7,12 @@ import type {
   AssumesRow,
   BindingRow,
   BundleBindingRow,
+  BundleClaim,
+  BundleClaimItem,
   BundleItem,
   BundleLayers,
   BundleView,
+  ClaimsSummary,
   Card,
   CardColumnCount,
   CardCounts,
@@ -89,6 +92,7 @@ import type {
   TreeNode,
   TreeView,
   UnappliedAmendment,
+  UnboundCoverage,
   UnboundMarker,
   UnboundRow,
   Workspace,
@@ -397,6 +401,23 @@ export function aBundleItem(fields: Partial<BundleItem> & Pick<BundleItem, "name
   };
 }
 
+/** A layer 11 item for tests: a header and summary claimed by `implements` on the same item, once; omitted keys as given. */
+export function aClaimItem(fields: Partial<Omit<BundleClaimItem, "claim">> & Pick<BundleClaimItem, "name"> & { claim?: Partial<BundleClaim> | null }): BundleClaimItem {
+  const { claim, ...item } = fields;
+  return {
+    ...aBundleItem({ form: "summary", ...item }),
+    claim:
+      claim === null
+        ? null
+        : { relation: "implements", scope: "same_item", file: "src/counter.rs", symbol: "crate::counter::f", item_kind: "function_item", line: 10, sites: 1, ...claim },
+  };
+}
+
+/** Layer 11's claims line and counts for tests: nothing unplaced, no counts, so no also line placed; omitted keys as given. */
+export function aClaimsSummary(fields: Partial<ClaimsSummary> = {}): ClaimsSummary {
+  return { unplaced: [], more: 0, pointer: null, mentions: [], mentions_more: 0, file_mentions: 0, unresolved: 0, verifies: 0, also_placed: false, ...fields };
+}
+
 /** One code binding row for tests: an item judged in sync, exactly anchored; omitted keys as given. */
 export function aBindingRow(fields: Partial<BindingRow> & Pick<BindingRow, "node">): BindingRow {
   return {
@@ -423,7 +444,7 @@ export function aBundleRow(fields: Partial<BundleBindingRow> & Pick<BundleBindin
   return { ...aBindingRow(row), tokens_est: tokens ?? 12 };
 }
 
-/** The ten layers, empty unless given. */
+/** The eleven layers, empty unless given. */
 export function someLayers(layers: Partial<BundleLayers> = {}): BundleLayers {
   return {
     targets: [],
@@ -436,6 +457,7 @@ export function someLayers(layers: Partial<BundleLayers> = {}): BundleLayers {
     terms: [],
     tests: [],
     practices: [],
+    claims: [],
     ...layers,
   };
 }
@@ -457,6 +479,7 @@ export function aBundle(refs: string[], fields: Partial<BundleView> = {}): Bundl
     layers: someLayers({ targets: refs.map((name) => aBundleItem({ name })) }),
     tail: [],
     more: 0,
+    claims_summary: null,
     ...fields,
   };
 }
@@ -773,9 +796,12 @@ export function anUnboundRow(fields: Partial<UnboundRow> & Pick<UnboundRow, "id"
   return { id, kind: "rule", title: `Rule ${id}`, path: "docs/spec/rules.md", line: 5, rules: [1], mentions: 0, markers: [], ...rest };
 }
 
-/** Row 5 measured for tests: `rows` unbound of `selected` nodes under `rules` rules. */
-export function measuredUnbound(rows: UnboundRow[], selected: number = rows.length + 3, rules = 1): HealthUnbound {
-  return { state: "measured", causes: [], counts: { rules, selected, bound: selected - rows.length, unbound: rows.length }, rows };
+/** Row 5 with neither relation group selected: no coverage line (docs/features/claims-coverage.md "Data"). */
+export const NO_COVERAGE: UnboundCoverage = { code: null, tests: null };
+
+/** Row 5 measured for tests: `rows` unbound of `selected` nodes under `rules` rules, `coverage` as given (none by default). */
+export function measuredUnbound(rows: UnboundRow[], selected: number = rows.length + 3, rules = 1, coverage: UnboundCoverage = NO_COVERAGE): HealthUnbound {
+  return { state: "measured", causes: [], counts: { rules, selected, bound: selected - rows.length, unbound: rows.length, coverage }, rows };
 }
 
 /**

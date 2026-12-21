@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [crates/specengine-code, crates/specengine-cli, crates/specengine-core]
 owner: owner
-reviewed: 2026-10-19
+reviewed: 2026-12-20
 ---
 
 # Code bindings: `[code]`, markers bound to code, `spec refs`
@@ -78,7 +78,7 @@ R, the node's own revision (`docs/canon/node-revision.md` "Revision"): a documen
 
 ## Mentions
 
-`grammar::scan` over every Rust and RON comment, doc comments too; never string literals or code. The hit at a marker's own token is skipped; others count, a note's included. A mention has an `id_state`, no `rev_state`, and belongs to its comment's binding when that is an item, a module, a RON path or `cannot_verify`; an unanchored Rust comment's mention to the innermost item enclosing it, else the file; an unanchored RON comment's to the file. Weak: `MENTIONS`, never a binding.
+`grammar::scan` over every Rust and RON comment, doc comments too; never string literals or code. The hit at a marker's own token is skipped; others count, a note's included, and a keyword outside a marker position (`code-identity.md` "Marker grammar") is prose, its ID a mention. A mention has an `id_state`, no `rev_state`, and belongs to its comment's binding when that is an item, a module, a RON path or `cannot_verify`; an unanchored Rust comment's mention to the innermost item enclosing it, else the file; an unanchored RON comment's to the file. Weak: `MENTIONS`, never a binding.
 
 ## `spec refs`
 

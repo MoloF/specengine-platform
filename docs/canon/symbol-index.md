@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [crates/specengine-store, crates/specengine-cli, crates/specengine-code, crates/specengine-eval]
 owner: owner
-reviewed: 2026-10-21
+reviewed: 2026-12-20
 ---
 
 # Symbol index: stored code rows, the refresh, `spec index`, `spec refs`
@@ -50,7 +50,7 @@ Indexes `symbols_by_qpath`, `symbols_by_name`, `symbol_suffixes_by_suffix`, `cod
 
 ## Analyzer stamp
 
-`CODE_INDEX_FORMAT`, 5: the binding, naming, discriminator, signature, marker, mention and role rules a row holds (`symbol-names.md`, `code-roles.md`); `\` becomes `/` in stored directories and package labels only where `MAIN_SEPARATOR` is `\`; any change to one, or a level recipe amended in place, bumps it (all re-derived); `level_header()` covers a renamed one. CLI `tests/code_format_history.txt`: `<CODE_INDEX_FORMAT> <BLAKE3 of fixtures/code-index's code-table dump, from 3 on then fixtures/code-bevy's, roots masked>`; a changed dump under a kept stamp is red. The store's `format_history.txt` lines 10-11 hash spec-a, spec-b and a stub analyzer's rows.
+`CODE_INDEX_FORMAT`, 6: the binding, naming, discriminator, signature, marker, mention and role rules a row holds (`symbol-names.md`, `code-roles.md`); `\` becomes `/` in stored directories and package labels only where `MAIN_SEPARATOR` is `\`; any change to one, or a level recipe amended in place, bumps it (all re-derived); `level_header()` covers a renamed one. CLI `tests/code_format_history.txt`: `<CODE_INDEX_FORMAT> <BLAKE3 of the code-table dumps, roots masked: fixtures/code-index, from 3 code-bevy, from 6 marker-position>`; a changed dump under a kept stamp is red. The store's `format_history.txt` lines 10-11 hash spec-a, spec-b and a stub analyzer's rows.
 
 ## spec refs and spec index
 
@@ -65,7 +65,7 @@ Indexes `symbols_by_qpath`, `symbols_by_name`, `symbol_suffixes_by_suffix`, `cod
 
 `specengine-eval code-index` copies the `[code]` walk's files and each manifest up to the corpus root to `--out/code-index/<label>/corpus` and indexes it there (`index.db`). `result`: `kloc` (`.rs` newlines / 1000), `rs_files`, `ron_files`, `bytes`, `items` (stored symbols); `hash_ms` (parse, `bind_tree`, `item_levels`, `item_signatures`, no DB); `full_ms`; `noop_ms` + `noop_parsed`; `one_file_ms` + `one_file_parsed` (a `//` line appended to the largest `.rs` by bytes, smallest path on a tie; `null` without one); `db_bytes` (DB + WAL); `refs_ms` (one `code_refs()`); `twins.{cfg, ordinal}.{groups, items}` (a discriminator of digits is ordinal), `twins.cross_file` (`duplicate` items); `signatures.{items, cut}`; `roles.{files, metadata, differ}`, each Rust file's role under the layout vs `cargo metadata`'s table over the original corpus (`$SPECENGINE_CARGO`, absolute under a scratch `HOME`, else `cargo`; `differ` `null` when no package answered); `framework_roles`, `roles_ms`: `code-roles.md` "Eval".
 
-Judged in release on the pilots: `hash_ms` × 300 / `kloc` ≤ 2 000, `one_file_ms` ≤ 200, `noop_ms` ≤ 200 (7a's gate); `full_ms` recorded. A failed figure, or 5a-2's `levels_ms_per_kloc` above 6.67 (`code-hash-eval.md`), plans 6c `code-index-speed`.
+Judged in release on the pilots: `hash_ms` × 300 / `kloc` ≤ 2 000, `one_file_ms` ≤ 200, `noop_ms` ≤ 200; `full_ms` recorded. A failed figure, or 5a-2's `levels_ms_per_kloc` above 6.67 (`code-hash-eval.md`), plans 6c `code-index-speed`.
 
 ## Guarantees
 

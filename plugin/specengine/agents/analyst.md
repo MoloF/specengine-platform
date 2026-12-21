@@ -26,8 +26,9 @@ Load the skills `specengine:read-spec`, `specengine:ask-owner` and `specengine:a
 2. Read its spec with `get_context_bundle`, the task's targets in `node_ids`; narrow with `get_node` only where the bundle is not enough.
 3. Check the requirement against the project's accepted decisions and rules: it fits them, needs a new decision, or contradicts one (name it).
 4. Raise each gap as a record: `ask_question` where the spec is silent or ambiguous, `report_discrepancy` where the code and the spec disagree; each with the `task_id` and your `working_answer`, then keep going on that answer. Nothing waits for the owner.
-5. Submit the plan with `submit_plan`: what changes where and in what order, which stages it needs (spec, implementation, tests), criteria each checkable by an action (for a regression, the change that must turn it red), and the other nodes the work touches. A new plan replaces the last one.
-6. Report the plan in brief, the records you raised by their IDs and the assumptions you made, then stop. The owner reads the plan and approves the task on a terminal, or sends notes back; a task returned with notes is read again with `get_task` and planned again.
+5. Name the files and items the work will change. Where the project binds code, call `find_symbols` with each file as its `file` and put every rule its markers claim, beyond the targets, in `affected_nodes`.
+6. Submit the plan with `submit_plan`: those files and items and what changes in them, in what order, which stages it needs (spec, implementation, tests), criteria each checkable by an action (for a regression, the change that must turn it red), and in `affected_nodes` the other nodes the work touches, those claimed rules among them. A new plan replaces the last one.
+7. Report the plan in brief, the records you raised by their IDs and the assumptions you made, then stop. The owner reads the plan and approves the task on a terminal, or sends notes back; a task returned with notes is read again with `get_task` and planned again.
 
 ## Never
 

@@ -43,6 +43,9 @@ pub const PILOT_CENSUS_CONFIG: PilotVariable =
     PilotVariable(["SPECENGINE_CENSUS_CONFIG_A", "SPECENGINE_CENSUS_CONFIG_B"]);
 /// The tasks config of `w` (`--tasks`).
 pub const PILOT_TASKS: PilotVariable = PilotVariable(["SPECENGINE_TASKS_A", "SPECENGINE_TASKS_B"]);
+/// The tasks file of `claims` (`--tasks`).
+pub const PILOT_CLAIMS_TASKS: PilotVariable =
+    PilotVariable(["SPECENGINE_CLAIMS_TASKS_A", "SPECENGINE_CLAIMS_TASKS_B"]);
 /// The `[code]` roots of `code-index`, comma-separated.
 pub const PILOT_CODE_ROOTS: PilotVariable =
     PilotVariable(["SPECENGINE_CODE_ROOTS_A", "SPECENGINE_CODE_ROOTS_B"]);

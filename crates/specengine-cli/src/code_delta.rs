@@ -24,18 +24,32 @@
 //!   corpus naming nodes itself (resolved, an alias or ambiguous); a
 //!   dangling, look-alike, queue or other-project ID, and a marker bound to
 //!   nothing or that cannot be verified, reach nothing.
+//! - **Comments** (task spec `task-claims`, [`Compared::comments`]): on each
+//!   side, the markers of the files its delta items lie in, each placed on
+//!   a delta item of that side or an item enclosing one (never the file's
+//!   module), file-level (the file's module, an item of no delta), or
+//!   elsewhere (bound to nothing, or that cannot be verified); in a RON
+//!   file, one item, every marker anchored to a value on it. And the
+//!   mentions (references the `[ids]` grammar finds outside a marker's own
+//!   token, as the code index stores them) of the comments a delta item
+//!   holds.
+//! - **Every marker of a tree** ([`tree_markers`]): each comment's markers,
+//!   by file, whatever they bind.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use serde::Serialize;
-use specengine_code::{Binding, LevelState, RustParser, item_levels, markers_in};
+use specengine_code::{Binding, LevelState, Relation, RustParser, item_levels, markers_in};
 use specengine_core::symbol_delta::{SymbolRecord, compare};
+use specengine_model::{IdScheme, grammar};
 use specengine_store::b3_hash;
 
+use crate::bundle_claims::TreeMarker;
 use crate::code_index::item_parents;
 use crate::code_walk::CodeTree;
 use crate::lock::Target;
-use crate::refs::{Corpus, NodeKey};
+use crate::refs::{Corpus, Lines, NodeKey};
 
 /// The item kind of a RON file's one record.
 const RON_FILE_KIND: &str = "file";
@@ -359,4 +373,292 @@ fn named(text: &str, corpus: &mut Corpus<'_>, seeds: &mut BTreeSet<NodeKey>) {
             seeds.extend(judged.nodes);
         }
     }
+}
+
+// ------------------------------------------------------------- comments
+
+/// The side of the comparison a comment was read on, the disk's first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ReadSide {
+    /// The walk on disk: the added and changed items.
+    Disk,
+    /// The commit's tree: the removed and changed items.
+    Base,
+}
+
+/// Where a marker sits against its side's delta items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeltaSpot {
+    /// On a delta item or an item enclosing one (a RON file: anchored to a
+    /// value).
+    OnItem,
+    /// The file's module, or an item of no delta, in a file holding one.
+    FileLevel,
+    /// Bound to nothing, or that cannot be verified.
+    Elsewhere,
+}
+
+/// A marker of a file a delta item lies in, read on one side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DeltaMarker {
+    pub side: ReadSide,
+    pub file: String,
+    /// The marker's line on its side.
+    pub line: usize,
+    pub relation: Relation,
+    /// As written.
+    pub id: String,
+    /// The item it is bound to, as the delta names items (a RON file's one
+    /// record for a marker anchored to a value); `None` for the file's
+    /// module and elsewhere.
+    pub item: Option<DeltaItem>,
+    pub spot: DeltaSpot,
+}
+
+/// A mention in a comment a delta item holds, read on one side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DeltaMention {
+    pub side: ReadSide,
+    pub file: String,
+    /// The mention's line on its side.
+    pub line: usize,
+    /// As written.
+    pub written: String,
+    /// The item holding it.
+    pub item: DeltaItem,
+}
+
+/// What the comments of the delta's files hold on both sides.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct DeltaComments {
+    /// The disk's, then the commit's, each in file and source order.
+    pub markers: Vec<DeltaMarker>,
+    /// As `markers`.
+    pub mentions: Vec<DeltaMention>,
+}
+
+impl Compared {
+    /// The markers and mentions of the delta's files (see the module
+    /// documentation): the added and changed items through `new`'s
+    /// comments, the removed and changed ones through `old`'s; `scheme`
+    /// finds the mentions.
+    pub(crate) fn comments(
+        &self,
+        old: &CodeTree,
+        new: &CodeTree,
+        scheme: &IdScheme,
+    ) -> DeltaComments {
+        let mut comments = DeltaComments::default();
+        side_comments(new, &self.new, ReadSide::Disk, scheme, &mut comments);
+        side_comments(old, &self.old, ReadSide::Base, scheme, &mut comments);
+        comments
+    }
+}
+
+/// Into `out`, the markers and mentions of `tree`'s files the `units` lie
+/// in, read on `side`.
+fn side_comments(
+    tree: &CodeTree,
+    units: &[Unit],
+    side: ReadSide,
+    scheme: &IdScheme,
+    out: &mut DeltaComments,
+) {
+    let mut items: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    let mut ron: BTreeSet<usize> = BTreeSet::new();
+    for unit in units {
+        match *unit {
+            Unit::Item { file, item } => {
+                items.entry(file).or_default().insert(item);
+            }
+            Unit::Ron { file } => {
+                ron.insert(file);
+            }
+        }
+    }
+    for (index, wanted) in items {
+        let Some(file) = tree.rust.get(index) else {
+            continue;
+        };
+        let names = tree.names.items.get(index).map_or(&[][..], Vec::as_slice);
+        let records = &file.binding.analysis.items;
+        let parents = item_parents(records);
+        // Each wanted item with every item enclosing it.
+        let mut held: BTreeSet<usize> = BTreeSet::new();
+        for &item in &wanted {
+            let mut at = Some(item).filter(|&item| item < parents.len());
+            while let Some(item) = at {
+                if !held.insert(item) {
+                    break;
+                }
+                at = parents[item];
+            }
+        }
+        let item_of = |at: usize| -> Option<DeltaItem> {
+            let (name, record) = (names.get(at)?, records.get(at)?);
+            Some(DeltaItem {
+                file: file.path.clone(),
+                symbol: name.qpath.clone(),
+                item_kind: record.kind.clone(),
+                line: record.line,
+            })
+        };
+        let lines = Lines::new(&file.text);
+        for comment in &file.binding.comments {
+            let Some(body) = file.text.get(comment.range.clone()) else {
+                continue;
+            };
+            let (item, spot) = match comment.binding {
+                Binding::Item(at) | Binding::Module(Some(at)) => match item_of(at) {
+                    Some(item) if held.contains(&at) => (Some(item), DeltaSpot::OnItem),
+                    Some(item) => (Some(item), DeltaSpot::FileLevel),
+                    None => (None, DeltaSpot::Elsewhere),
+                },
+                Binding::Module(None) => (None, DeltaSpot::FileLevel),
+                Binding::Unanchored(_) | Binding::CannotVerify(_) | Binding::File => {
+                    (None, DeltaSpot::Elsewhere)
+                }
+            };
+            let holder = match comment.mention {
+                Binding::Item(at) | Binding::Module(Some(at)) if held.contains(&at) => item_of(at),
+                _ => None,
+            };
+            let read = CommentRead {
+                side,
+                file: &file.path,
+                body,
+                start: comment.range.start,
+                lines: &lines,
+            };
+            read.into(item, spot, holder, scheme, out);
+        }
+    }
+    for index in ron {
+        let Some(file) = tree.ron.get(index) else {
+            continue;
+        };
+        // A RON file is one item: its record.
+        let record = DeltaItem {
+            file: file.path.clone(),
+            symbol: file.path.clone(),
+            item_kind: RON_FILE_KIND.to_owned(),
+            line: 1,
+        };
+        let lines = Lines::new(&file.text);
+        for anchor in &file.anchors {
+            let Some(body) = file.text.get(anchor.comment.clone()) else {
+                continue;
+            };
+            let keyless = matches!(Target::of_ron(&anchor.anchor), Target::Keyless { .. });
+            let (item, spot, holder) = if keyless {
+                (None, DeltaSpot::Elsewhere, None)
+            } else {
+                (
+                    Some(record.clone()),
+                    DeltaSpot::OnItem,
+                    Some(record.clone()),
+                )
+            };
+            let read = CommentRead {
+                side,
+                file: &file.path,
+                body,
+                start: anchor.comment.start,
+                lines: &lines,
+            };
+            read.into(item, spot, holder, scheme, out);
+        }
+    }
+}
+
+/// One comment as read: its side, file, text and first byte in its file.
+struct CommentRead<'c> {
+    side: ReadSide,
+    file: &'c str,
+    body: &'c str,
+    start: usize,
+    lines: &'c Lines,
+}
+
+impl CommentRead<'_> {
+    /// Into `out`, its markers at `item` and `spot`, and its mentions when
+    /// a delta item (`holder`) holds it: every reference the `[ids]`
+    /// grammar finds outside a marker's own token.
+    fn into(
+        self,
+        item: Option<DeltaItem>,
+        spot: DeltaSpot,
+        holder: Option<DeltaItem>,
+        scheme: &IdScheme,
+        out: &mut DeltaComments,
+    ) {
+        let markers = markers_in(self.body);
+        for marker in &markers {
+            out.markers.push(DeltaMarker {
+                side: self.side,
+                file: self.file.to_owned(),
+                line: self.lines.at(self.start + marker.offset).0,
+                relation: marker.relation,
+                id: marker.id.clone(),
+                item: item.clone(),
+                spot,
+            });
+        }
+        let Some(holder) = holder else {
+            return;
+        };
+        let tokens: Vec<Range<usize>> = markers
+            .iter()
+            .map(|marker| marker.token_range(self.body))
+            .collect();
+        for hit in grammar::scan(self.body, 0, scheme) {
+            let Some(span) = hit.reference.span else {
+                continue;
+            };
+            if tokens.iter().any(|token| token.contains(&span.start)) {
+                continue;
+            }
+            let Some(written) = self.body.get(span.start..span.end) else {
+                continue;
+            };
+            out.mentions.push(DeltaMention {
+                side: self.side,
+                file: self.file.to_owned(),
+                line: self.lines.at(self.start + span.start).0,
+                written: written.to_owned(),
+                item: holder.clone(),
+            });
+        }
+    }
+}
+
+/// Every marker of `tree`'s comments, by file in the tree's order, each
+/// file's in source order, whatever it binds (task spec `task-claims`: a
+/// commit's markers read whole).
+pub(crate) fn tree_markers(tree: &CodeTree) -> Vec<TreeMarker<'_>> {
+    fn read<'t>(found: &mut Vec<TreeMarker<'t>>, file: &'t str, body: Option<&str>) {
+        for marker in body.map(markers_in).unwrap_or_default() {
+            found.push(TreeMarker {
+                file,
+                relation: marker.relation,
+                id: marker.id,
+            });
+        }
+    }
+    let mut found = Vec::new();
+    for file in &tree.rust {
+        for comment in &file.binding.comments {
+            read(&mut found, &file.path, file.text.get(comment.range.clone()));
+        }
+    }
+    for file in &tree.ron {
+        for anchor in &file.anchors {
+            read(
+                &mut found,
+                &file.path,
+                file.text.get(anchor.comment.clone()),
+            );
+        }
+    }
+    found
 }

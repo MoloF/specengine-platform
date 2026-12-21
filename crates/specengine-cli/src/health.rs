@@ -139,6 +139,10 @@ pub struct HealthRequest {
     /// The caller's git environment: row 6 reads git as plain `spec
     /// verify` does (read-only).
     pub git: GitEnv,
+    /// Served by a hub, which holds no code (task spec `claims-coverage`):
+    /// rows 4-6 `off` as without `[code]`, nothing of the code opened.
+    /// `false` on a terminal and a local daemon.
+    pub hosted: bool,
 }
 
 /// One unapplied amendment: a live document that names a node it amends.
@@ -236,7 +240,7 @@ pub fn health(
         config: project,
     };
     // Row 6 over the handle rows 4-5 read: one refresh of each index.
-    let (code_rows, share) = code_rows(env, &root, text);
+    let (code_rows, share) = code_rows(env, &root, text, request.hosted);
     let drift = drift_row(&root, text, &request.git, share);
     Ok(HealthOutcome {
         documents: input.files.len(),

@@ -65,7 +65,7 @@ Cost: a snapshot adds no measurable time on ra-mini (TE-9: `symbols --file`, `sy
 
 ## MCP
 
-`find_symbols` (`mcp-code.md`): `tier` the closed `SymbolsTier` (four words), `c_state` the closed `SnapshotState` (seven), `layer_c.state` `SnapshotFreshness`; `get_impact`'s `CodeTier` keeps three, its schema unchanged. Description 1 957 B: the query line names the moniker tier, one sentence the stored snapshot; `QUERY_DOC` "A qualified path, a suffix of one, a bare name or a layer C moniker, as one value."; `INSTRUCTIONS` unchanged. Plugin 0.20.0 (`plugin-files.md` "Changing it").
+`find_symbols` (`mcp-code.md`): `tier` the closed `SymbolsTier` (four words), `c_state` the closed `SnapshotState` (seven), `layer_c.state` `SnapshotFreshness`; `get_impact`'s `CodeTier` keeps three, its schema unchanged. Description 2 045 B (`mcp-code.md` "Texts"): the query line names the moniker tier, one sentence the stored snapshot; `QUERY_DOC` "A qualified path, a suffix of one, a bare name or a layer C moniker, as one value."; `INSTRUCTIONS` unchanged. Plugin 0.20.0 (`plugin-files.md` "Changing it").
 
 ## Tests
 

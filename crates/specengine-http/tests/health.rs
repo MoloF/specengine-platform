@@ -41,6 +41,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use common::hub::{ORIGIN, Proxied, hub_args, through};
 use common::{
     Reply, Run, Scratch, Server, beyond_daemon, product_env, read_text, replace, root_args, spec,
     write,
@@ -535,6 +536,15 @@ fn a_row_that_cannot_be_measured_is_still_a_200() {
         for row in ["assumes", "unbound"] {
             assert_eq!(document[row]["state"], "measured", "{context}: {row}");
         }
+        // docs/features/claims-coverage.md "Data": the route passes the
+        // CLI's coverage, code-a's laws by default relations: code 3 of 5,
+        // tests 1 of 5 (CV3's route half).
+        assert_eq!(
+            document["unbound"]["counts"]["coverage"],
+            serde_json::json!({"code": {"selected": 5, "bound": 3, "percent": 60},
+                "tests": {"selected": 5, "bound": 1, "percent": 20}}),
+            "{context}"
+        );
         // docs/features/health-drift.md: no lock, every binding `unlocked`.
         assert_eq!(document["drift"]["state"], "measured", "{context}");
         assert!(document["code"].is_object(), "{context}");
@@ -649,6 +659,71 @@ fn a_row_that_cannot_be_measured_is_still_a_200() {
         written.iter().all(|entry| entry.contains("code-a.db")),
         "the slug's DB alone: {written:?}"
     );
+}
+
+/// Rows 4-6 on a hub (`specengine-cli`'s `health_code.rs` `HOSTED`).
+const HOSTED: &str = "a hub holds no code: the code layer is off";
+
+/// docs/features/claims-coverage.md "Description and interactions" ("A hub
+/// holds no code: off there"), iteration 2: a hub (`--public-origin`)
+/// serving a git copy of `fixtures/code-a` with a rule on its laws answers
+/// `GET .../health` (a login's same-origin read) 200 with rows 4, 5 and 6
+/// `off`, the one cause [`HOSTED`], `code` null and no `coverage`; a local
+/// daemon on the same copy is unchanged: the CLI's bytes, rows 4-5
+/// measured with code 3 of 5 and tests 1 of 5; rows 3 and 8 the same on
+/// both. M: the daemon passes `hosted: false` on a hub.
+#[test]
+fn a_hub_serves_rows_4_to_6_off() {
+    let scratch = Scratch::new("health-hosted");
+    let config = format!(
+        "{}\n[[health.bound]]\nkinds = [\"law\"]\n",
+        read_text(&common::fixture("code-a"), "specengine.toml")
+    );
+    let code = variant(
+        &scratch,
+        "code-a",
+        "code",
+        None,
+        &[("specengine.toml", config.as_str())],
+    );
+    let cwd = scratch.dir("cwd");
+    let path = "/api/projects/code-a/health";
+    let hub = Server::start(&scratch.home("hub"), &cwd, &hub_args(&[&code], ORIGIN));
+    let reply = through(&hub, "GET", path, &Proxied::fetch("mira"), b"");
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    assert!(!reply.text().contains("\"coverage\""), "{}", reply.text());
+    let hosted = reply.json();
+    drop(hub);
+    let off = serde_json::json!({"state": "off", "causes": [HOSTED], "counts": null,
+        "rows": null});
+    assert_eq!(hosted["code"], serde_json::Value::Null, "{hosted}");
+    assert_eq!(hosted["assumes"], off, "{hosted}");
+    assert_eq!(hosted["unbound"], off, "{hosted}");
+    assert_eq!(
+        hosted["drift"],
+        serde_json::json!({"state": "off", "causes": [HOSTED], "counts": null, "rows": null,
+            "tested": null, "notes": []}),
+        "{hosted}"
+    );
+
+    let local = Server::serve(&scratch.home("local"), &cwd, &[&code]);
+    let reply = local.get(path);
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    assert_eq!(
+        reply.text(),
+        cli_health(&scratch.home("cli"), &cwd, &code).document(),
+        "a local daemon: the CLI's bytes"
+    );
+    let measured = reply.json();
+    assert_eq!(measured["unbound"]["state"], "measured", "{measured}");
+    assert_eq!(
+        measured["unbound"]["counts"]["coverage"],
+        serde_json::json!({"code": {"selected": 5, "bound": 3, "percent": 60},
+            "tests": {"selected": 5, "bound": 1, "percent": 20}})
+    );
+    for key in ["documents", "amendments", "notes", "orphans"] {
+        assert_eq!(hosted[key], measured[key], "row {key}");
+    }
 }
 
 /// docs/features/health-drift.md RD-7, RD-8 ("Exit and route": the

@@ -48,6 +48,7 @@ import type {
   CommentList,
   CommentOn,
   ConfirmRead,
+  CoverageGroup,
   DebtEntry,
   DeliveryCancelled,
   DeliveryCounts,
@@ -190,6 +191,7 @@ import type {
   TraceUse,
   UnappliedAmendment,
   UnboundCounts,
+  UnboundCoverage,
   UnboundMarker,
   UnboundRow,
   Workspace,
@@ -304,7 +306,9 @@ import type {
 // one hundred and fifty-four once scope-rings' Rust test writes its three, and one hundred and
 // sixty once corpus-map's writes its six; and doc-library's five (docs/features/doc-library.md
 // "Acceptance criteria", DL2: the library document, its counts, a row, a decision and a last change, sets 170
-// to 174), written by its Rust test, a hundred and seventy-four in all.
+// to 174), written by its Rust test, a hundred and seventy-four in all; and claims-coverage's two
+// (docs/features/claims-coverage.md "Acceptance criteria", CV3: row 5's coverage and one relation
+// group, sets 194 and 195, the last), with row 5's counts' `coverage` last, 5 keys, written by its Rust test.
 
 const KEYS = {
   // docs/features/daemon-read.md "Data": `[{slug, name, root, branch}]`.
@@ -428,7 +432,8 @@ const KEYS = {
     archived: true,
     snippet: true,
   } satisfies Record<keyof SearchHit, true>,
-  // docs/canon/spec-cli-bundle.md "Output".
+  // docs/canon/spec-cli-bundle.md "Output"; `claims_summary` after `more` since
+  // docs/features/bundle-claims.md "Acceptance criteria", BC8.
   BundleView: {
     refs: true,
     reason: true,
@@ -443,6 +448,7 @@ const KEYS = {
     layers: true,
     tail: true,
     more: true,
+    claims_summary: true,
   } satisfies Record<keyof BundleView, true>,
   // docs/canon/spec-cli-graph.md "spec graph": the JSON, a node, an edge, `types`' entries; the JSON's
   // `both` and `kinds` after `impact` since docs/features/corpus-map.md "Acceptance criteria", CM4, CM5.
@@ -683,7 +689,8 @@ const KEYS = {
     reason: true,
   } satisfies Record<keyof AssumedProposal, true>,
   AssumedNode: { id: true, path: true, line: true, status: true, successor: true, proposals: true } satisfies Record<keyof AssumedNode, true>,
-  UnboundCounts: { rules: true, selected: true, bound: true, unbound: true } satisfies Record<keyof UnboundCounts, true>,
+  // `coverage` last since docs/features/claims-coverage.md "Data", CV3.
+  UnboundCounts: { rules: true, selected: true, bound: true, unbound: true, coverage: true } satisfies Record<keyof UnboundCounts, true>,
   UnboundRow: {
     id: true,
     kind: true,
@@ -1392,6 +1399,9 @@ const KEYS = {
   } satisfies Record<keyof BlobStored, true>,
   // docs/canon/work-references-promotion-surfaces.md "Documents and text": an entry of a document's key as a list carries it.
   InSpec: { node: true, document: true, path: true, matters: true } satisfies Record<keyof InSpec, true>,
+  // docs/features/claims-coverage.md "Data", CV3: row 5's coverage per relation group, and one group.
+  UnboundCoverage: { code: true, tests: true } satisfies Record<keyof UnboundCoverage, true>,
+  CoverageGroup: { selected: true, bound: true, percent: true } satisfies Record<keyof CoverageGroup, true>,
 };
 
 type Named = keyof typeof KEYS;
@@ -1421,7 +1431,7 @@ const CITED: Record<Named, string> = {
   StagedReject: "decision, reason",
   NodeView: "ref, reason, notes, nodes",
   SearchHit: "id, kind, title, path, line, ord, archived, snippet",
-  BundleView: "refs, reason, notes, task, budget, tokens, chars, bytes, bundle_hash, body, layers, tail, more",
+  BundleView: "refs, reason, notes, task, budget, tokens, chars, bytes, bundle_hash, body, layers, tail, more, claims_summary",
   GraphView: "ref, reason, impact, both, kinds, types, depth, archive, notes, left_out, truncated, nodes, edges",
   GraphNode: "id, kind, title, path, line, distance, archived",
   GraphEdge: "src, type, dst, written, path, line, state, reason",
@@ -1468,7 +1478,7 @@ const CITED: Record<Named, string> = {
   AssumesRow: "id, state, path, line, column, relation, proposal, node",
   AssumedProposal: "kind, status, choice, record_id, record_path, reason",
   AssumedNode: "id, path, line, status, successor, proposals",
-  UnboundCounts: "rules, selected, bound, unbound",
+  UnboundCounts: "rules, selected, bound, unbound, coverage",
   UnboundRow: "id, kind, title, path, line, rules, mentions, markers",
   UnboundMarker: "path, line, column, relation, id_state, binding, reason",
   RoadmapDocument: "release, pool, reason, prefix, dir, unit, current, counts, cut, total, groups, pool_tasks, notes, truncated, omitted",
@@ -1609,6 +1619,8 @@ const CITED: Record<Named, string> = {
   ReferenceList: "on, total, references, next_before, notes, in_spec",
   BlobStored: "b3, size, media, class, inline, meta, agent_ready, needs_matters, warning, stored",
   InSpec: "node, document, path, matters",
+  UnboundCoverage: "code, tests",
+  CoverageGroup: "selected, bound, percent",
 };
 
 const NAMES = Object.keys(KEYS) as Named[];
@@ -2061,8 +2073,14 @@ const PROMOTION_KEYS: readonly (readonly [Named, string])[] = [
   ["TaskPackage", "spec_references"],
 ];
 
+/** The hundred and ninety-three types the fixture names before claims-coverage, reference-promotion's one last. */
+const BEFORE_CLAIMS_COVERAGE: readonly Named[] = [...BEFORE_PROMOTION, ...PROMOTION];
+
+/** claims-coverage's two, sets 194 and 195: row 5's coverage and one relation group (docs/features/claims-coverage.md "Data", CV3). */
+const CLAIMS_COVERAGE: readonly Named[] = ["UnboundCoverage", "CoverageGroup"];
+
 /** Every type the fixture names, in the slices' order. */
-const ALL: readonly Named[] = [...BEFORE_PROMOTION, ...PROMOTION];
+const ALL: readonly Named[] = [...BEFORE_CLAIMS_COVERAGE, ...CLAIMS_COVERAGE];
 
 /**
  * The keys only a check against a git base sends: the daemon runs the plain check, so it never
@@ -2219,7 +2237,8 @@ describe("the daemon's document types (AC-09)", () => {
     expect(BEFORE_COMMENTS.at(-1)).toBe("GuideRuleRead");
     expect(BEFORE_REFERENCES.at(-1)).toBe("MentionList");
     expect(BEFORE_PROMOTION.at(-1)).toBe("BlobStored");
-    expect(ALL.at(-1)).toBe("InSpec");
+    expect(BEFORE_CLAIMS_COVERAGE.at(-1)).toBe("InSpec");
+    expect(ALL.at(-1)).toBe("CoverageGroup");
   });
 
   it("declares in provisional.ts the review document's keys and the DriftEvidence set's, in the records' order: drift after revisions (UI-1 of drift-queue)", () => {
@@ -2252,8 +2271,9 @@ describe("the daemon's document types (AC-09)", () => {
     // department-practices' two (docs/features/department-practices.md "Acceptance criteria", DP14);
     // 181 since specengine-guide's five (docs/features/specengine-guide.md "Data", GU6); 187 since comments' six (docs/features/comments.md "HTTP");
     // 192 since work-references' five (docs/features/work-references.md "Documents");
-    // 193 since reference-promotion's one (docs/canon/work-references-promotion-surfaces.md "Documents and text").
-    expect(ALL).toHaveLength(193);
+    // 193 since reference-promotion's one (docs/canon/work-references-promotion-surfaces.md "Documents and text");
+    // 195 since claims-coverage's two (docs/features/claims-coverage.md "Data", CV3).
+    expect(ALL).toHaveLength(195);
   });
 
   it('DriftEvidence cites `docs/features/drift-queue.md` "Review, inbox, round, stage"; the review document cites it too', () => {
@@ -2456,7 +2476,7 @@ describe("the daemon's document types (AC-09)", () => {
     expect(served("Card")).toHaveLength(38);
   });
 
-  it('types department-practices\' keys as the spec writes them: a practice\'s 5 keys and a cited ID\'s 4, sets 175 and 176; a card\'s `practices` and `cited` after `context` (38), the review document\'s `cited` last, a library row\'s `disciplines` after `tags` (23), the package\'s `practices` after `bundle` (28), its bundle\'s `disciplines` after `budget` (4), the bundle\'s ten layers with `practices` last; each citing `docs/features/department-practices.md` (DP9, DP12, DP13, DP14)', () => {
+  it('types department-practices\' keys as the spec writes them: a practice\'s 5 keys and a cited ID\'s 4, sets 175 and 176; a card\'s `practices` and `cited` after `context` (38), the review document\'s `cited` last, a library row\'s `disciplines` after `tags` (23), the package\'s `practices` after `bundle` (28), its bundle\'s `disciplines` after `budget` (4), the bundle\'s layers with `practices` tenth; each citing `docs/features/department-practices.md` (DP9, DP12, DP13, DP14)', () => {
     expect(DEPARTMENT_PRACTICES.map((name) => served(name))).toEqual([
       ["name", "title", "path", "disciplines", "rules"],
       ["written", "name", "title", "path"],
@@ -2479,8 +2499,9 @@ describe("the daemon's document types (AC-09)", () => {
     // 31 since reference-promotion's `spec_references` after `references` (docs/canon/work-references-promotion-surfaces.md "Documents and text").
     expect([pkg.indexOf("practices"), pkg.length]).toEqual([22, 31]);
     expect(declaredKeys("TaskBundle")).toEqual(["node_ids", "budget", "disciplines", "bundle_hash"]);
-    expect(declaredKeys("BundleLayers")).toEqual(["targets", "open_questions", "ancestors", "criteria", "bindings", "decisions", "neighbours", "terms", "tests", "practices"]);
-    expect(source).toMatch(/^ {2}practices: BundleItem\[\];\n\}$/m);
+    // Layer 11, `claims`, after it since bundle-claims (docs/features/bundle-claims.md "Acceptance criteria", BC8).
+    expect(declaredKeys("BundleLayers")).toEqual(["targets", "open_questions", "ancestors", "criteria", "bindings", "decisions", "neighbours", "terms", "tests", "practices", "claims"]);
+    expect(source).toMatch(/^ {2}practices: BundleItem\[\];\n(?: {2}\/\*\*[^\n]*\*\/\n)? {2}claims: BundleClaimItem\[\];\n\}$/m);
     expect(ALL.slice(BEFORE_DEPARTMENT_PRACTICES.length, BEFORE_SPECENGINE_GUIDE.length)).toEqual([...DEPARTMENT_PRACTICES]);
   });
 
@@ -2574,7 +2595,7 @@ describe("the daemon's document types (AC-09)", () => {
       const at = source.indexOf(`export interface ${type} `);
       expect([type, source.slice(source.lastIndexOf("/**", at), at).includes("`docs/canon/work-references-promotion-surfaces.md`")]).toEqual([type, true]);
     }
-    expect(ALL.slice(BEFORE_PROMOTION.length)).toEqual([...PROMOTION]);
+    expect(ALL.slice(BEFORE_PROMOTION.length, BEFORE_CLAIMS_COVERAGE.length)).toEqual([...PROMOTION]);
   });
 
   it('types intake-similar\'s key as the spec writes it: the review document\'s `similar` always null, after `why`, 51 keys then, 53 since plain-questions\' two, 54 since collision-pairs\' `pair`, the key citing `docs/features/intake-similar.md` "Acceptance criteria" (IS10 of intake-similar)', () => {
@@ -2897,8 +2918,9 @@ describe("the daemon's document types (AC-09)", () => {
     expect(BEFORE_COMMENTS).toHaveLength(181);
     expect(BEFORE_REFERENCES).toHaveLength(187);
     expect(BEFORE_PROMOTION).toHaveLength(192);
-    expect(ALL).toHaveLength(193);
-    expect(new Set(ALL).size).toBe(193);
+    expect(BEFORE_CLAIMS_COVERAGE).toHaveLength(193);
+    expect(ALL).toHaveLength(195);
+    expect(new Set(ALL).size).toBe(195);
   });
 
   it("gives the package its roadmap right after bundle, before author, declared in that order: a key, no set (UI-1 of roadmap-surfaces)", () => {
@@ -3006,10 +3028,19 @@ describe("the daemon's document types (AC-09)", () => {
     expect(source.slice(source.lastIndexOf("/**", at), at)).toContain('`docs/features/health-left.md` "Data"');
   });
 
-  it("gives the health document code, assumes, unbound after notes, and counts health-code's ten: 4, 4, 4, 10, 8, 6, 6, 4, 8, 7 (UI-1 of health-code)", () => {
+  it("gives the health document code, assumes, unbound after notes, and counts health-code's ten: 4, 4, 4, 10, 8, 6, 6, 5, 8, 7 (UI-1 of health-code; row 5's counts 5 since claims-coverage's `coverage`, CV3)", () => {
     expect(served("HealthReport").slice(0, 6)).toEqual(["documents", "amendments", "notes", "code", "assumes", "unbound"]);
-    expect(HEALTH_CODE.map((name) => served(name).length)).toEqual([4, 4, 4, 10, 8, 6, 6, 4, 8, 7]);
+    expect(HEALTH_CODE.map((name) => served(name).length)).toEqual([4, 4, 4, 10, 8, 6, 6, 5, 8, 7]);
     expect(served("HealthAssumes")).toEqual(served("HealthUnbound"));
+  });
+
+  it.each<Named>(["UnboundCounts", ...CLAIMS_COVERAGE])('%s cites `docs/features/claims-coverage.md` "Data" and declares its keys in the record order: `coverage` last of the counts, a group nullable (CV3 of claims-coverage)', (type) => {
+    const at = source.indexOf(`export interface ${type} `);
+    expect(at).toBeGreaterThan(0);
+    expect(source.slice(source.lastIndexOf("/**", at), at)).toContain('`docs/features/claims-coverage.md` "Data"');
+    expect(declaredKeys(type)).toEqual(Object.keys(KEYS[type]));
+    expect(served("UnboundCounts").at(-1)).toBe("coverage");
+    expect(ALL.slice(BEFORE_CLAIMS_COVERAGE.length)).toEqual([...CLAIMS_COVERAGE]);
   });
 
   it.each<Named>(["HealthReport", ...HEALTH_CODE])('%s cites `docs/features/health-code.md` "Data" and declares its keys in the record order (UI-1 of health-code)', (type) => {
@@ -3367,8 +3398,10 @@ describe.skipIf(written === undefined)(written === undefined ? ABSENT : "the key
     // A hundred and eighty-seven once comments' Rust test writes its six (docs/features/comments.md "HTTP");
     // a hundred and ninety-two once work-references' writes its five (docs/features/work-references.md "Documents").
     const written = (names: readonly Named[]) => names.every((name) => Object.hasOwn(sets, name));
-    // A hundred and ninety-three once reference-promotion's writes its one (docs/canon/work-references-promotion-surfaces.md "Documents and text").
-    expect(expected).toHaveLength(181 + (written(COMMENTS) ? 6 : 0) + (written(REFERENCES) ? 5 : 0) + (written(PROMOTION) ? 1 : 0));
+    // A hundred and ninety-three once reference-promotion's writes its one (docs/canon/work-references-promotion-surfaces.md "Documents and text");
+    // a hundred and ninety-five since claims-coverage's Rust test wrote its two (docs/features/claims-coverage.md "Data", CV3).
+    expect(expected).toHaveLength(181 + (written(COMMENTS) ? 6 : 0) + (written(REFERENCES) ? 5 : 0) + (written(PROMOTION) ? 1 : 0) + 2);
+    expect(expected.slice(-CLAIMS_COVERAGE.length)).toEqual([...CLAIMS_COVERAGE]);
   });
 
   it("names department-split's three after IntakeMatch, sets 119 to 121 with their keys in the types' order: 5, 8, 9 (S3, U2 of department-split; a subtask's `mandate` last, M2 of task-mandate)", () => {
@@ -3736,8 +3769,8 @@ describe.skipIf(written === undefined)(written === undefined ? ABSENT : "the key
   });
 
   it("names reference-promotion's one after BlobStored, set 193 `InSpec`: 4 keys as provisional.ts declares them; the review's `ref_id` after `comment_id`, a list's `in_spec` after `notes`, the package's `spec_references` after `references` (RM-0138, docs/canon/work-references-promotion-surfaces.md \"Documents and text\")", () => {
-    // Since its Rust test wrote them: the set last, the three keys in place.
-    expect(Object.keys(sets).slice(BEFORE_PROMOTION.length)).toEqual([...PROMOTION]);
+    // Since its Rust test wrote them: the set in place (last until claims-coverage's two, CV3), the three keys in place.
+    expect(Object.keys(sets).slice(BEFORE_PROMOTION.length, BEFORE_CLAIMS_COVERAGE.length)).toEqual([...PROMOTION]);
     expect(Object.keys(sets).indexOf("InSpec")).toBe(192);
     expect(PROMOTION.map((name) => sets[name])).toEqual(PROMOTION.map((name) => declaredKeys(name)));
     const review = sets.Proposal ?? [];
@@ -3852,5 +3885,35 @@ describe.skipIf(written === undefined)(written === undefined ? ABSENT : "the key
     // reference-promotion's `ref_id` after `comment_id` since its own did (docs/canon/work-references-promotion-surfaces.md "Documents and text").
     expect(review.slice(review.indexOf("why"))).toEqual(["why", "comment_id", "ref_id", "similar", "notes", "cited"]);
     expect(sets.Interpretation).toEqual(["decision", "how", "why"]);
+  });
+
+  it('names bundle-claims\' key where the mirror declares it: the bundle\'s `claims_summary` last, after `more`, its 9 keys and layer 11 `claims` last of the eleven layers in provisional.ts (docs/features/bundle-claims.md "Acceptance criteria", BC8)', () => {
+    const bundle = sets.BundleView ?? [];
+    expect(bundle.slice(-2)).toEqual(["more", "claims_summary"]);
+    expect(bundle).toHaveLength(14);
+    // The mirror itself, not the record above: a key dropped from provisional.ts is red here.
+    expect(declaredKeys("BundleView")).toEqual(bundle);
+    expect(declaredKeys("BundleLayers").at(-1)).toBe("claims");
+    expect(declaredKeys("BundleLayers")).toHaveLength(11);
+    // `also_placed` last, after `verifies`, since the core added it (the bundle-claims UI's second iteration).
+    expect(declaredKeys("ClaimsSummary")).toEqual(["unplaced", "more", "pointer", "mentions", "mentions_more", "file_mentions", "unresolved", "verifies", "also_placed"]);
+    expect(source).toMatch(/^ {2}claims_summary: ClaimsSummary \| null;$/m);
+    expect(source).toMatch(/^ {2}claims: BundleClaimItem\[\];$/m);
+  });
+
+  it('names claims-coverage\'s two last, after InSpec, sets 194 and 195: row 5\'s coverage (2 keys) and one group (3); its counts\' `coverage` last (5 keys), each as provisional.ts declares it (docs/features/claims-coverage.md "Acceptance criteria", CV3)', () => {
+    expect(Object.keys(sets).slice(BEFORE_CLAIMS_COVERAGE.length)).toEqual([...CLAIMS_COVERAGE]);
+    expect(Object.keys(sets).indexOf("UnboundCoverage")).toBe(193);
+    expect(CLAIMS_COVERAGE.map((name) => sets[name])).toEqual([
+      ["code", "tests"],
+      ["selected", "bound", "percent"],
+    ]);
+    expect(sets.UnboundCounts).toEqual(["rules", "selected", "bound", "unbound", "coverage"]);
+    // The mirror itself, not the records above: a key dropped from provisional.ts is red here.
+    for (const name of ["UnboundCounts", ...CLAIMS_COVERAGE] as const) {
+      expect([name, declaredKeys(name)]).toEqual([name, sets[name]]);
+    }
+    expect(source).toMatch(/^ {2}coverage: UnboundCoverage;$/m);
+    expect(source).toMatch(/^export interface UnboundCoverage \{\n {2}code: CoverageGroup \| null;\n {2}tests: CoverageGroup \| null;\n\}$/m);
   });
 });

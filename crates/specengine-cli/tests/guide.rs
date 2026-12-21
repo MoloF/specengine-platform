@@ -32,6 +32,13 @@
 //!   byte-equal across two directories, two `HOME`s and with or without a
 //!   project.
 //!
+//! - claims-rules RU3 (docs/features/claims-rules.md, RM-0155)
+//!   `claims_rules_ru3_*`: `spec guide markers --json` lists the thirteen
+//!   rules, the six new ones among them, and `spec guide
+//!   markers#GD-MARKERS-OWN-ROLES` prints the snippet: every rule, no
+//!   digit, at-sign, path, stack word or command. M: a rule ID dropped; a
+//!   digit, `@implements`, a path, `cargo`, `spec lock accept`, R3 out.
+//!
 //! GU4 and GU11 are `guide_project.rs`, GU8 `guide_freshness.rs`.
 //!
 //! Non-Latin characters in Rust sources are Unicode escapes (ADR-0024).
@@ -1023,5 +1030,275 @@ fn gu15_one_build_one_guide() {
     assert_eq!(first["- false"], index_text(&pages));
     for page in &pages {
         assert_eq!(first[&format!("{} false", page.topic)], page.text);
+    }
+}
+
+// ------------------------------------------- claims-rules RU3 (RM-0155)
+
+/// docs/features/claims-rules.md RU3 and "Data": the markers page's
+/// thirteen rules in the page's order, the six the slice adds among them.
+const MARKERS_RULES: [&str; 13] = [
+    "GD-MARKERS-READ-CLAIMS",
+    "GD-MARKERS-BIND-NEW-WORK",
+    "GD-MARKERS-REV-WHEN-ALIGNED",
+    "GD-MARKERS-RAISE-THEN-ALIGN",
+    "GD-MARKERS-NAME-UNTESTED",
+    "GD-MARKERS-DRIFT-SHOWN",
+    "GD-MARKERS-OWNER-LOCK",
+    "GD-MARKERS-RELOCK-AFTER-ACCEPT",
+    "GD-MARKERS-OWN-ROLES",
+    "GD-MARKERS-NO-HAND-LOCK",
+    "GD-MARKERS-NO-PROSE-KEYWORD",
+    "GD-MARKERS-NO-MASS-CONVERSION",
+    "GD-MARKERS-TESTS-BY-OWNER",
+];
+
+/// The six rules claims-rules adds ("Data", the guide's table).
+const CLAIMS_RULES_NEW: [&str; 6] = [
+    "GD-MARKERS-READ-CLAIMS",
+    "GD-MARKERS-REV-WHEN-ALIGNED",
+    "GD-MARKERS-NAME-UNTESTED",
+    "GD-MARKERS-RELOCK-AFTER-ACCEPT",
+    "GD-MARKERS-OWN-ROLES",
+    "GD-MARKERS-NO-PROSE-KEYWORD",
+];
+
+/// The rule IDs a `spec guide markers --json` document lists, against
+/// [`MARKERS_RULES`].
+fn ru3_rule_problems(document: &Value) -> Vec<String> {
+    let ids: Vec<&str> = document["rules"]
+        .as_array()
+        .map(|rules| {
+            rules
+                .iter()
+                .filter_map(|rule| rule["id"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut problems = Vec::new();
+    for id in CLAIMS_RULES_NEW {
+        if !ids.contains(&id) {
+            problems.push(format!("markers: no rule {id}"));
+        }
+    }
+    if ids != MARKERS_RULES {
+        problems.push(format!("markers: rules {ids:?}, not the thirteen"));
+    }
+    problems
+}
+
+/// The words a snippet for any project's `CLAUDE.md` never holds: a stack,
+/// a tool chain or a command of SpecEngine's own CLI.
+const SNIPPET_WORDS: [&str; 13] = [
+    "rust",
+    "cargo",
+    "bevy",
+    "ron",
+    "ecs",
+    "nextest",
+    "clippy",
+    "npm",
+    "pnpm",
+    "react",
+    "typescript",
+    "spec",
+    "specengine",
+];
+
+/// What GD-MARKERS-OWN-ROLES's snippet must and must not hold ("Data"):
+/// no digit, no at-sign (Claude Code reads one in a `CLAUDE.md` as an
+/// import), no path, no stack word or command; tools by bare name; each of
+/// R3, R4, R1', R7, the impact step (with `since` for a task-less
+/// project), R2', R5 and R6.
+fn snippet_problems(snippet: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    if snippet.bytes().any(|b| b.is_ascii_digit()) {
+        problems.push("snippet: a digit".to_owned());
+    }
+    if snippet.contains('@') {
+        problems.push("snippet: an at-sign".to_owned());
+    }
+    let path_char = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let chars: Vec<char> = snippet.chars().collect();
+    if chars
+        .windows(3)
+        .any(|w| w[1] == '/' && path_char(w[0]) && path_char(w[2]))
+    {
+        problems.push("snippet: a path".to_owned());
+    }
+    let lower = snippet.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    for word in SNIPPET_WORDS {
+        if words.contains(&word) {
+            problems.push(format!("snippet: the word {word:?}"));
+        }
+    }
+    if snippet.contains("mcp__") {
+        problems.push("snippet: a prefixed tool name".to_owned());
+    }
+    if snippet.chars().any(|c| c.is_alphabetic() && !c.is_ascii()) {
+        problems.push("snippet: a letter outside ASCII".to_owned());
+    }
+    for (rule, phrase) in [
+        (
+            "R3",
+            "Before editing an item, call `find_symbols` with its `file` (`at` only locates the item) and read every rule the markers on it and elsewhere in that file claim.",
+        ),
+        ("R3", "is not yours to change: keep its behaviour"),
+        (
+            "R4",
+            "every rule claimed on them goes into `affected_nodes`",
+        ),
+        (
+            "R1'",
+            "A marker cites the node's current revision, the one `get_node` shows, only on code the work wrote or brought in line with the node's current text",
+        ),
+        (
+            "R1'",
+            "or one that has no revision, stays without one until its code is brought in line.",
+        ),
+        (
+            "R7",
+            "Write a marker keyword with its at-sign only to bind code; in prose, write the word without it.",
+        ),
+        ("impact", "call `get_impact` with the `task_id`"),
+        ("impact", "with `since` the commit the work started from"),
+        ("R2'", "each touched rule no test reaches"),
+        (
+            "R2'",
+            "Raise a question only when the change altered that rule's behaviour.",
+        ),
+        (
+            "R5",
+            "A claimed rule not among the task's targets whose behaviour changed with no question, discrepancy or proposal on record is a blocking finding.",
+        ),
+        (
+            "R6",
+            "Relocking the changed bindings is the owner's, on a terminal, once the work is accepted.",
+        ),
+    ] {
+        if !snippet.contains(phrase) {
+            problems.push(format!("snippet: {rule} lacks {phrase:?}"));
+        }
+    }
+    problems
+}
+
+/// The fenced `text` block of a printed rule, between its fences.
+fn fenced_text(printed: &str) -> Option<&str> {
+    let start = printed.find("```text\n")? + "```text\n".len();
+    let end = printed[start..].find("\n```")?;
+    Some(&printed[start..start + end])
+}
+
+/// docs/features/claims-rules.md RU3: `spec guide markers --json` lists the
+/// six new rules of "Data", thirteen in all, in the page's order, and
+/// `spec guide markers#GD-MARKERS-OWN-ROLES` prints the snippet, a fenced
+/// `text` block for a project's `CLAUDE.md` that holds every rule and no
+/// digit, at-sign, path, stack word or command. M: a rule ID missing from
+/// the list; the snippet with a digit, `@implements`, a path, `cargo`,
+/// `spec lock accept`, or R3's sentence out.
+#[test]
+fn claims_rules_ru3_the_markers_page_and_its_snippet() {
+    let scratch = Scratch::new("ru3-guide");
+    let home = scratch.home("h");
+    let cwd = scratch.dir("empty");
+    let json = guide(&cwd, Some(&home), Some("markers"), true);
+    json.code(0);
+    assert_eq!(json.stderr, "", "{}", json.show());
+    let document = json.json();
+    assert_eq!(ru3_rule_problems(&document), Vec::<String>::new());
+    // M: a rule missing from the list.
+    let mut missing = document.clone();
+    missing["rules"]
+        .as_array_mut()
+        .expect("rules")
+        .retain(|rule| rule["id"] != "GD-MARKERS-OWN-ROLES");
+    let problems = ru3_rule_problems(&missing);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p == "markers: no rule GD-MARKERS-OWN-ROLES"),
+        "{problems:?}"
+    );
+
+    let run = guide(
+        &cwd,
+        Some(&home),
+        Some("markers#GD-MARKERS-OWN-ROLES"),
+        false,
+    );
+    run.code(0);
+    assert_eq!(run.stderr, "", "{}", run.show());
+    assert!(
+        run.stdout.starts_with(
+            "### Carry the rules into a project's own roles {#GD-MARKERS-OWN-ROLES}\n"
+        ),
+        "{}",
+        run.stdout
+    );
+    assert!(
+        run.stdout
+            .contains("`spec guide markers#GD-MARKERS-OWN-ROLES` prints it"),
+        "the rule names its own command"
+    );
+    assert!(
+        !run.stdout.contains("{#GD-MARKERS-NO-HAND-LOCK}"),
+        "the next rule is not part of the section"
+    );
+    let snippet = fenced_text(&run.stdout).expect("a fenced text block");
+    assert!(
+        snippet.starts_with("## Code markers: read what the code claims\n"),
+        "{snippet}"
+    );
+    assert_eq!(snippet_problems(snippet), Vec::<String>::new(), "{snippet}");
+    // Twice, the same bytes.
+    let again = guide(
+        &cwd,
+        Some(&home),
+        Some("markers#GD-MARKERS-OWN-ROLES"),
+        false,
+    );
+    assert_eq!(again.stdout, run.stdout, "deterministic");
+
+    let r3 = "Before editing an item, call `find_symbols` with its `file` (`at` only locates the item) and read every rule the markers on it and elsewhere in that file claim.";
+    for (from, to, needle) in [
+        (
+            "A plan names the files",
+            "A plan of 2 steps names the files",
+            "a digit",
+        ),
+        (
+            "A marker cites",
+            "A `@implements` marker cites",
+            "an at-sign",
+        ),
+        (
+            "elsewhere in that file claim.",
+            "elsewhere in src/lib.rs claim.",
+            "a path",
+        ),
+        (
+            "Run the tests it lists;",
+            "Run the tests it lists with cargo;",
+            "the word \"cargo\"",
+        ),
+        (
+            "is the owner's, on a terminal,",
+            "is the owner's, on a terminal with spec lock accept,",
+            "the word \"spec\"",
+        ),
+        (r3, "", "R3 lacks"),
+    ] {
+        assert_eq!(snippet.matches(from).count(), 1, "{from:?} once");
+        let mutated = snippet.replacen(from, to, 1);
+        let problems = snippet_problems(&mutated);
+        assert!(
+            problems.iter().any(|p| p.contains(needle)),
+            "{to:?}: want {needle:?}, got {problems:?}"
+        );
     }
 }

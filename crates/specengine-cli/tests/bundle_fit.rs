@@ -803,7 +803,8 @@ fn row_entry(placed: &Value, layer: &str) -> Value {
 /// printed body and within the budget, `chars` within 40 000, the hash the
 /// body's BLAKE3, the text's body and totals line the JSON's; every
 /// candidate and row is in exactly one place (placed, a tail entry, or
-/// `more`); each layer's placed rows and the left-out rows' entries follow
+/// `more`, and since docs/features/bundle-claims.md a claim node in the
+/// claims line or its `+<k>`); each layer's placed rows and the left-out rows' entries follow
 /// the whole bundle's row order, an entry `{name, title, path, line,
 /// tokens_est, layer}` as the spec writes it; some budget leaves a row out
 /// as a tail entry while a later item is placed. M: a row placed without
@@ -864,6 +865,13 @@ fn rows_keep_every_budget_and_each_has_one_place() {
         universe_rows.len() > 30 && universe_items.contains("PASS-01"),
         "premise: rows and a criterion: {whole}"
     );
+    // docs/features/bundle-claims.md "Data": the also line is fitted as one
+    // item of layer 11 (placed, a tail entry or in `more`), no node.
+    let also_line = |body: &str| {
+        common::claims::claims_section(body)
+            .is_some_and(|section| section.lines().any(|line| line.starts_with("also: ")))
+    };
+    let also_total = usize::from(also_line(whole["body"].as_str().unwrap()));
 
     let low = {
         let below = run(&["bundle", "GOAL-01", "--budget", "1"]);
@@ -879,6 +887,28 @@ fn rows_keep_every_budget_and_each_has_one_place() {
     let top = whole["tokens"].as_u64().unwrap() + 50;
     let mut budgets: Vec<u64> = vec![low];
     budgets.extend((1..=40).map(|step| low + (top - low) * step / 40));
+    // docs/features/bundle-claims.md: the claims line stands in the reserve
+    // (GOAL-01's five co-claims here), so the tail gets less room and the 40
+    // even budgets may list no left-out row; the first budget, by steps of
+    // 20 from the minimum, that lists one joins them.
+    let listing = (low..top)
+        .step_by(20)
+        .find(|budget| {
+            let run = run(&[
+                "bundle",
+                "GOAL-01",
+                "--budget",
+                &budget.to_string(),
+                "--json",
+            ]);
+            run.code(0);
+            run.json()["tail"].as_array().is_some_and(|tail| {
+                tail.iter()
+                    .any(|entry| entry["layer"] == "bindings" || entry["layer"] == "tests")
+            })
+        })
+        .expect("some budget lists a left-out row");
+    budgets.push(listing);
     let mut row_tails = 0;
     let mut later_placed = 0;
     for budget in budgets {
@@ -911,13 +941,24 @@ fn rows_keep_every_budget_and_each_has_one_place() {
         assert_eq!(printed.hash, hash);
         let tail = json["tail"].as_array().unwrap().clone();
         let more = json["more"].as_u64().unwrap() as usize;
+        // docs/features/bundle-claims.md "Data": the claims line's IDs and
+        // its `+<k>` count in `not included`, never in `more`.
+        let unplaced: Vec<String> = json["claims_summary"]["unplaced"]
+            .as_array()
+            .map(|ids| {
+                ids.iter()
+                    .map(|id| id.as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let claims_more = json["claims_summary"]["more"].as_u64().unwrap_or(0) as usize;
         assert_eq!(
             printed.totals,
             format!(
                 "tokens {tokens} of {budget}, chars {}, bytes {}, not included {}",
                 body.chars().count(),
                 body.len(),
-                tail.len() + more
+                tail.len() + more + unplaced.len() + claims_more
             ),
             "{budget}: the totals"
         );
@@ -951,9 +992,20 @@ fn rows_keep_every_budget_and_each_has_one_place() {
             .collect();
         let mut from = 0;
         let mut seen: BTreeSet<String> = placed_items.iter().cloned().collect();
+        for id in &unplaced {
+            assert!(universe_items.contains(id), "{budget}: {id} in the line");
+            assert!(
+                seen.insert(id.clone()),
+                "{budget}: {id} in the line and placed"
+            );
+        }
+        let mut also = 0;
         for entry in &tail {
             let layer = entry["layer"].as_str().unwrap();
-            if layer == "bindings" || layer == "tests" {
+            if layer == "claims" && entry["name"] == "also" {
+                // The also line left out: claim counts, no node.
+                also += 1;
+            } else if layer == "bindings" || layer == "tests" {
                 let at = left[from..]
                     .iter()
                     .position(|want| want == entry)
@@ -968,9 +1020,21 @@ fn rows_keep_every_budget_and_each_has_one_place() {
                 assert!(seen.insert(name), "{budget}: an item twice");
             }
         }
+        assert!(also <= 1, "{budget}: one also entry at most");
+        let also_placed = usize::from(also_line(&body));
+        assert!(
+            also + also_placed <= also_total,
+            "{budget}: the also line once"
+        );
         assert_eq!(
-            placed_items.len() + placed_rows.len() + tail.len() + more,
-            universe_items.len() + universe_rows.len(),
+            placed_items.len()
+                + placed_rows.len()
+                + also_placed
+                + tail.len()
+                + more
+                + unplaced.len()
+                + claims_more,
+            universe_items.len() + universe_rows.len() + also_total,
             "{budget}: each candidate and row once: placed {placed_items:?}, {} rows, tail {}, more {more}",
             placed_rows.len(),
             tail.len()

@@ -294,7 +294,15 @@ fn unborn_head_adds_every_item() {
             let listed = repo.spec_piped(&repo.root, &["symbols", "--file", &path, "--json"]);
             assert_eq!(listed.code, 0, "{}", listed.show());
             let listed = listed.json();
-            for symbol in listed["symbols"].as_array().expect("symbols") {
+            // The file's items: since docs/features/symbols-file-claims.md
+            // the file form also lists its marked module and its markers
+            // bound to nothing, which are no items.
+            for symbol in listed["symbols"]
+                .as_array()
+                .expect("symbols")
+                .iter()
+                .filter(|symbol| symbol["target"] == json!("item"))
+            {
                 let qpath = symbol["qpath"].as_str().expect("a qpath").to_owned();
                 let kind = symbol["item_kind"].as_str().expect("a kind").to_owned();
                 let line = symbol["start_line"].as_u64().expect("a line");

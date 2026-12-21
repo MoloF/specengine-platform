@@ -659,7 +659,8 @@ describe("source policy", () => {
       "/src/tree/TextPanel.tsx": 1,
       "/src/tree/LinksPanel.tsx": 1,
       "/src/tree/TreeView.tsx": 2,
-      "/src/tree/BundlePanel.tsx": 2,
+      // One NodeLink for an item, a node left out, a claim and a mention (docs/canon/doc-view.md "Spec tree links stay").
+      "/src/tree/BundlePanel.tsx": 1,
       "/src/tree/NodePane.tsx": 1,
       // Explicit acts: the Roadmap's Open in Spec tree, the Graph's, Flow's lost name; the `o` key in Graph and Flow.
       "/src/roadmap/RoadmapView.tsx": 1,
@@ -696,7 +697,7 @@ describe("source policy", () => {
       walk(file);
     }
     expect(counted).toEqual(TREE_LINKS);
-    expect(Object.values(TREE_LINKS).reduce((sum, count) => sum + count, 0)).toBe(18);
+    expect(Object.values(TREE_LINKS).reduce((sum, count) => sum + count, 0)).toBe(17);
   });
 
   it("renders markdown only in src/markdown, raw HTML never interpreted (AC-02 of ui-markdown)", () => {

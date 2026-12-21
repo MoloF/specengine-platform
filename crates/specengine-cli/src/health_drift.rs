@@ -104,7 +104,7 @@ pub(crate) fn drift_row(
     share: CodeShare,
 ) -> HealthDrift {
     let share = match share {
-        // No `[code]`: nothing else is read, whatever plain would list.
+        // No `[code]`, or a hub: nothing else is read, whatever plain would list.
         CodeShare::Off(cause) => return HealthDrift::not_measured(RowState::Off, vec![cause]),
         other => other,
     };

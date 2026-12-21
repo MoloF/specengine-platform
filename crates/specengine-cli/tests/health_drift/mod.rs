@@ -314,12 +314,15 @@ fn plain_printed(plain: &Run) -> Vec<String> {
 /// (docs/features/usage-orphans.md UO4), the last line); row 3's lines
 /// first. A sub-line (two spaces in) is its row's.
 fn ranks(stdout: &str) -> Vec<(u8, String)> {
-    const RANKS: [(&str, u8); 9] = [
+    const RANKS: [(&str, u8); 10] = [
         ("assumes | ", 1),
         ("unbound | ", 2),
         ("drift | ", 3),
         ("assumes: ", 4),
         ("unbound: ", 5),
+        // docs/features/claims-coverage.md "Data": row 5's coverage line
+        // right after its summary, when measured.
+        ("coverage: ", 5),
         ("drift: ", 6),
         ("code: ", 7),
         // docs/features/usage-orphans.md UO4: row 8's block after `code:`.
@@ -2038,7 +2041,7 @@ fn rows_3_to_5_keep_their_bytes_and_row_6_is_rooted() {
 // ------------------------------------------------------------ RD-8 (the library)
 
 /// "Description and interactions": `health(env, globals, &HealthRequest {
-/// git })` reads git through the caller's `GitEnv`, never the process's:
+/// git, hosted: false })` reads git through the caller's `GitEnv`, never the process's:
 /// the repository's sandbox gives the binary's document byte for byte
 /// (`render_json`); the same with a `PATH` holding no `git` gives row 6
 /// `cannot` with RD-8's cause and rows 3-5 unchanged, while this test
@@ -2052,10 +2055,10 @@ fn health_takes_the_callers_git_env() {
         let outcome = health(
             &repo.env(&repo.root),
             &Globals::default(),
-            &HealthRequest { git },
+            &HealthRequest { git, hosted: false },
         )
         .expect("the library answers");
-        render_json(&Outcome::Health(outcome))
+        render_json(&Outcome::Health(Box::new(outcome)))
     };
     assert_eq!(
         call(repo.git_env(&repo.root)),

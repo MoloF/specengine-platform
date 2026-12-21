@@ -26,8 +26,11 @@ use symbol_reads_common::{
 };
 
 /// The reads compared over code-index: every form, a twin pair, a
-/// cross-file pair, a module and a RON target, each `unmapped` shape.
-const INKWELL_READS: [&[&str]; 11] = [
+/// cross-file pair, a module and a RON target, each `unmapped` shape;
+/// since docs/features/symbols-file-claims.md SF10 the file form's module
+/// target, `file` target and RON targets, RON `--at`, and `--node`
+/// reaching a `file` target.
+const INKWELL_READS: [&[&str]; 16] = [
     &["symbols", "main"],
     &["symbols", "run"],
     &["symbols", "impl Sheet #2"],
@@ -36,9 +39,30 @@ const INKWELL_READS: [&[&str]; 11] = [
     &["symbols", "--node", "SLAB-SHEET"],
     &["symbols", "--file", "crates/inkwell/src/twins.rs"],
     &["symbols", "--at", "crates/inkwell/src/lib.rs:19"],
+    &["symbols", "--file", "crates/inkwell/src/lib.rs"],
+    &["symbols", "--file", "crates/inkwell/src/broken.rs"],
+    &["symbols", "--file", "data/inks.ron"],
+    &["symbols", "--at", "data/inks.ron:4"],
+    &["symbols", "--node", "QUILL-02"],
     &["unmapped"],
     &["unmapped", "crates/inkwell/src"],
     &["unmapped", "crates/inkwell/src/twins.rs"],
+];
+
+/// docs/features/symbols-file-claims.md SF10: the reads compared over
+/// `fixtures/file-claims` (a harbour game's systems and data, a third
+/// project): `--file` with every place (a marked module, items, a `file`
+/// target), a marked module alone, a RON file (the root, a merged path,
+/// two paths on one line, a `file` target), RON `--at`, `--node` reaching
+/// a `file` target in a Rust and in a RON file.
+const FILE_CLAIMS_READS: [&[&str]; 7] = [
+    &["symbols", "--file", "crates/yard/src/lamps.rs"],
+    &["symbols", "--file", "crates/yard/src/lib.rs"],
+    &["symbols", "--file", "data/yard.ron"],
+    &["symbols", "--at", "data/yard.ron:1"],
+    &["symbols", "--at", "data/yard.ron:500"],
+    &["symbols", "--node", "LAW-BEAM"],
+    &["symbols", "--node", "LAW-DRIFT"],
 ];
 
 /// The reads compared over verify-ecs.
@@ -101,7 +125,8 @@ fn append(root: &Path, relative: &str, text: &str) {
 }
 
 /// RD-4, TE-2. M: rowid order (also a stored absolute path, CR kept). For
-/// code-index and verify-ecs, every read of the lists above, text and
+/// code-index, verify-ecs and file-claims (docs/features/symbols-file-claims.md
+/// SF10; M: RON targets by rowid), every read of the lists above, text and
 /// JSON, each with its own `HOME`: a copy; the same again; a copy made in
 /// reverse creation order under another name, read with `--root` from
 /// another cwd; the copy read from a subdirectory (PATH stays
@@ -128,6 +153,12 @@ fn symbols_and_unmapped_are_byte_identical_across_roots_and_order() {
             &ECS_READS[..],
             "crates/game/src",
             ["crates/game/src/lib.rs", "assets/data/movement.ron"],
+        ),
+        (
+            "file-claims",
+            &FILE_CLAIMS_READS[..],
+            "crates/yard/src",
+            ["crates/yard/src/lamps.rs", "data/yard.ron"],
         ),
     ] {
         let scratch = Scratch::new("sr-determinism");

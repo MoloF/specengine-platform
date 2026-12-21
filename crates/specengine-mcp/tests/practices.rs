@@ -13,7 +13,8 @@
 //!   equal the CLI library's text and document ("Parity") and conform to
 //!   their output schemas; `get_card` without `context` serves `practices`
 //!   and `cited` `null`; the schemas' key sets (`Card` 38, `CardPractice`
-//!   5, `Cited` 4, the package 28, bundle `layers` 10) and the input of
+//!   5, `Cited` 4, the package 28, bundle `layers` 10, 11 since
+//!   docs/features/bundle-claims.md) and the input of
 //!   `get_context_bundle` (`disciplines`, optional, strings); the three
 //!   descriptions within 2 048 B, naming practices; `HUB_TOOLS` 18 and
 //!   unchanged. Plugin 0.48.0 is `plugin_skills.rs`' pin; the description
@@ -299,7 +300,8 @@ fn dp14_the_schemas_and_descriptions() {
 
     let bundle = &tool(&list, "get_context_bundle");
     let layers = properties(&bundle["outputSchema"]["properties"]["layers"]);
-    assert_eq!(layers.len(), 10, "{layers:?}");
+    // 11 since docs/features/bundle-claims.md "Data" (`claims`, layer 11).
+    assert_eq!(layers.len(), 11, "{layers:?}");
     assert!(layers.contains(&"practices".to_owned()));
     let input = &bundle["inputSchema"];
     assert!(

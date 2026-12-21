@@ -1,0 +1,21 @@
+# Fixture corpus code-claims (docs/features/bundle-claims.md "Data",
+# "Fixture"; also task-claims' and claims-recall's): a law book and a small
+# library whose items claim several laws at once. `LAW-T`'s bound item `f`
+# also claims `LAW-Y` and `LAW-Z`, its file's other item `g` claims `LAW-W`:
+# the bundle's layer 11 names them. The prefix and kind are code-a's
+# (`LAW`, `law`), so the fixture adds no project word; the three documents
+# no code claims make the five every corpus with a `docs/` tree holds;
+# `[paths]` walks `docs/` itself, where the law books lie. What the reads
+# must give: `expected.json`.
+
+[project]
+slug = "code-claims"
+
+[paths]
+roots = ["docs"]
+
+[ids]
+LAW = { kind = "law", shape = "name" }
+
+[code]
+roots = ["src", "tests"]

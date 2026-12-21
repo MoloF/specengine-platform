@@ -448,7 +448,7 @@
     },
     "pairs": [
       { "id": "root-attribute-removed", "form": "root", "file": "ron/values.ron", "a": "// root", "edit": { "from": "#![enable(implicit_some)]\n", "to": "" }, "expect": "equal", "mutation": "the root's stream starts before its first token: an extension attribute hashed (L2)" },
-      { "id": "root-anchor-comment-text", "form": "root", "file": "ron/values.ron", "a": "// root", "b": "// root @implements CFG-1@1", "edit": { "from": "// root\n", "to": "// root @implements CFG-1@1\n" }, "expect": "equal", "mutation": "the anchoring comment's text hashed" },
+      { "id": "root-anchor-comment-text", "form": "root", "file": "ron/values.ron", "a": "// root", "b": "// @implements CFG-1@1 root", "edit": { "from": "// root\n", "to": "// @implements CFG-1@1 root\n" }, "expect": "equal", "mutation": "the anchoring comment's text hashed" },
       { "id": "root-differs-deep", "form": "root", "file": "ron/values.ron", "a": "// root", "edit": { "from": "kinds: [Grunt]", "to": "kinds: [Grunt, Grunt]" }, "expect": "differs", "mutation": "a container hashed shallowly: its children's tokens left out" },
       { "id": "scalar-int-sibling-edit", "form": "scalar", "file": "ron/values.ron", "a": "// scalar-int", "edit": { "from": "ratio: -0.5e-3,", "to": "ratio: -0.25e-3," }, "expect": "equal", "mutation": "the value's range runs past its last token into the next sibling" },
       { "id": "scalar-int-differs", "form": "scalar", "file": "ron/values.ron", "a": "// scalar-int", "edit": { "from": "amount: 3,", "to": "amount: 4," }, "expect": "differs", "mutation": "a constant digest: the value's tokens never hashed" },

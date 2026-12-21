@@ -331,8 +331,9 @@ fn role_rows_sort_by_content() {
 /// `roles: []`, no role line; `clock.rs`' items without a row
 /// (`TICKS_PER_DAY`, `clock::tick`, the latter only a name-tier namesake
 /// of `crops::tick`'s rows) `[]` beside `clock::run`'s two rows; `lib.rs`'
-/// `mod` items `[]`; `--file assets/farm.ron` lists nothing. Off, the
-/// module and the RON path hold `null`.
+/// `mod` items `[]`; `--file assets/farm.ron` lists its marked value path,
+/// `roles: []` (docs/features/symbols-file-claims.md SF2; before it,
+/// nothing). Off, the module and the RON path hold `null`.
 #[test]
 fn non_item_targets_hold_empty_roles() {
     let scratch = Scratch::new("brr-empty");
@@ -402,9 +403,18 @@ fn non_item_targets_hold_empty_roles() {
     let ron = both(&home_on, &on, &["symbols", "--file", "assets/farm.ron"]).1;
     ron.code(0);
     let ron = ron.json();
+    assert_eq!(ron["total"], json!(1), "{ron}");
     assert_eq!(
-        (&ron["symbols"], &ron["total"]),
-        (&json!([]), &json!(0)),
+        (
+            &ron["symbols"][0]["target"],
+            &ron["symbols"][0]["qpath"],
+            &ron["symbols"][0]["roles"]
+        ),
+        (
+            &json!("ron"),
+            &json!("assets/farm.ron#root.growth_per_tick"),
+            &json!([])
+        ),
         "{ron}"
     );
 }
@@ -871,9 +881,16 @@ fn code_index_and_code_a_hold_null_roles_and_spec_c_is_unchanged() {
                 );
             }
         }
+        // docs/features/symbols-file-claims.md SF3: code-a's `counter.rs`
+        // and `broken.rs` hold markers bound to nothing, a `file` target.
+        let want: &[&str] = if fixture == "code-a" {
+            &["file", "item", "module", "ron"]
+        } else {
+            &["item", "module", "ron"]
+        };
         assert_eq!(
             kinds,
-            kind_set(&["item", "module", "ron"]),
+            kind_set(want),
             "{fixture}: every kind of target read"
         );
     }
@@ -934,7 +951,8 @@ fn code_a_with_frameworks_holds_empty_roles_everywhere() {
             "{args:?}"
         );
     }
-    assert_eq!(kinds, kind_set(&["item", "module", "ron"]));
+    // docs/features/symbols-file-claims.md SF3: the `file` target too.
+    assert_eq!(kinds, kind_set(&["file", "item", "module", "ron"]));
 }
 
 // ------------------------------------------------- phase B: the developer's

@@ -3,6 +3,14 @@
 //! `@implements|@verifies|@configures|@assumes ID[@rev] [levels] note`, any
 //! number per comment.
 //!
+//! - **position**: a keyword starts a marker only as the first non-blank
+//!   text of a comment line after its opener (`//` with any further `/` or
+//!   one `!`, `/*`, `/**`, `/*!`; on a later line of a block comment, after
+//!   blanks and at most one `*` that does not start `*/`), or right after
+//!   the previous marker's head (keyword, ID with its rev, levels) with
+//!   only blanks or nothing between (`X@@verifies Y`). Anywhere else it is
+//!   prose: no marker
+//!   (`docs/features/marker-position.md` "Acceptance criteria" MP1-MP3).
 //! - **ID**: the first non-blank after the keyword on its line, up to
 //!   whitespace, `@`, `[` or `*/`; Latin = ASCII letters, digits, `-_.:/#`
 //!   (ADR-0009, ADR-0026 `<slug>/ID`, `ID#SECTION`). An empty ID (the
@@ -21,8 +29,9 @@
 //!   [`Levels::Invalid`] with a fixed [`LevelError`] — never the default,
 //!   never fatal, never text from the file.
 //! - **note**: the text after `]` (or after `ID[@rev]`), trimmed, `*/`
-//!   stripped, up to the next keyword; a later `[` is note text. An
-//!   `unclosed` list leaves no note.
+//!   stripped, to the line end, a keyword in it included (prose); none
+//!   when only blanks stand before the next marker. A later `[` is note
+//!   text. An `unclosed` list leaves no note.
 //!
 //! Cost: one pass over the comment; the level scan never leaves the
 //! marker's line, and each line end is looked for once.
@@ -175,7 +184,8 @@ pub struct Marker {
     pub rev: Option<u32>,
     /// The `[levels]` after `ID[@rev]`.
     pub levels: Levels,
-    /// Free text after the ID (and the level list) on the same line, if any.
+    /// Free text after the ID (and the level list) to the line end, if any;
+    /// a keyword in it is prose, never another marker.
     pub note: Option<String>,
     /// `false` when the ID contains anything outside Latin letters, digits,
     /// `-`, `_`, `.`, `:`, `/` and `#` — a mixed-script ID (ADR-0009), reported,
@@ -210,89 +220,168 @@ impl Marker {
     }
 }
 
-/// Every marker in one comment's text, in order of appearance.
+/// Every marker in one comment's text (the comment as written, its opener
+/// included), in order of appearance.
 ///
-/// A keyword counts only when `@` precedes it directly and whitespace (or the
-/// end of the text) follows it, so `user@implements.example` is not a marker.
+/// A keyword counts only when `@` precedes it directly, whitespace (or the
+/// end of the text) follows it, and it stands at a marker position: first
+/// on its comment line after the opener, or right after the previous
+/// marker's head with only blanks between. So `user@implements.example`,
+/// `// see @implements X` and a keyword in a note are no marker
+/// (`docs/features/marker-position.md` "Acceptance criteria" MP1-MP3).
 #[must_use]
 pub fn markers_in(comment: &str) -> Vec<Marker> {
     let mut found = Vec::new();
-    let mut lines = LineEnds::default();
-    let mut at = 0;
-    while let Some(relative) = comment[at..].find('@') {
-        let start = at + relative;
-        at = start + 1;
-        let Some((relation, keyword_end)) = keyword_at(comment, at) else {
-            continue;
-        };
-        let line_end = lines.end_from(comment, keyword_end);
-        let line = &comment[keyword_end..line_end];
-        let id_start = keyword_end + (line.len() - line.trim_start().len());
-        let id_end = id_end(comment, id_start, line_end);
-        let id = comment[id_start..id_end].to_owned();
-        let token_end = token_end(comment, id_start, line_end);
-        let mut cursor = id_end;
-        let mut rev = None;
-        // `id_end` stops at any `@`, `token_end` only at one beginning a
-        // keyword: when the token runs past this `@`, the rest of it is
-        // the revision as written.
-        if token_end > cursor && comment[cursor..line_end].starts_with('@') {
-            let digits = &comment[cursor + 1..token_end];
-            if (1..=MAX_REV_DIGITS).contains(&digits.len())
-                && digits.bytes().all(|byte| byte.is_ascii_digit())
-            {
-                rev = digits.parse().ok();
-            }
-            cursor = token_end;
+    let mut line_start = 0;
+    loop {
+        let line_end = comment[line_start..]
+            .find('\n')
+            .map_or(comment.len(), |n| line_start + n);
+        let mut at = marker_position(comment, line_start, line_end);
+        while let Some((relation, keyword_end)) = keyword_start(comment, at) {
+            let (marker, next) = marker_at(comment, at, relation, keyword_end, line_end);
+            found.push(marker);
+            let Some(next) = next else {
+                break;
+            };
+            at = next;
         }
-        let (levels, note_from) = match level_list(comment, cursor, line_end) {
-            None => (Levels::Default, Some(cursor)),
-            Some(Ok((levels, after))) => (levels, Some(after)),
-            Some(Err(stop)) => {
-                cursor = stop;
-                (Levels::Invalid(LevelError::Unclosed), None)
-            }
-        };
-        let note = note_from.and_then(|from| {
-            cursor = from;
-            let note_end = next_keyword_start(comment, from, line_end);
-            let note = comment[from..note_end].trim().trim_end_matches("*/").trim();
-            (!note.is_empty()).then(|| note.to_owned())
-        });
-        found.push(Marker {
-            relation,
-            id_latin: is_latin_id(&id),
-            id,
-            rev,
-            levels,
-            note,
-            offset: start,
-        });
-        at = cursor;
+        if line_end == comment.len() {
+            break;
+        }
+        line_start = line_end + 1;
     }
     found
 }
 
-/// The first `\n` at or after a position, found once per line: positions
-/// only grow, so a line end found earlier stays valid until it is passed.
-#[derive(Default)]
-struct LineEnds {
-    /// `(from, end)`: no `\n` in `from..end`; `end` is one or the text's end.
-    known: Option<(usize, usize)>,
+/// How many `@keyword` occurrences of one comment's text start no marker:
+/// an `@` right before a keyword followed by whitespace or the text's end,
+/// outside a marker position (in prose, in a note). Counts only; the
+/// keywords [`markers_in`] takes are not among them
+/// (`docs/features/marker-position.md` "Acceptance criteria" MP6).
+#[must_use]
+pub fn prose_keywords_in(comment: &str) -> usize {
+    let occurrences = comment
+        .match_indices('@')
+        .filter(|(at, _)| keyword_at(comment, at + 1).is_some())
+        .count();
+    // Every marker starts at one such occurrence, each at its own `@`.
+    occurrences.saturating_sub(markers_in(comment).len())
 }
 
-impl LineEnds {
-    fn end_from(&mut self, text: &str, at: usize) -> usize {
-        if let Some((from, end)) = self.known
-            && from <= at
-            && at <= end
+/// The one marker whose `@` is at `start` (its keyword ends at
+/// `keyword_end`, its line at `line_end`), and where the next marker starts
+/// when only blanks separate it from this one's head.
+fn marker_at(
+    comment: &str,
+    start: usize,
+    relation: Relation,
+    keyword_end: usize,
+    line_end: usize,
+) -> (Marker, Option<usize>) {
+    let line = &comment[keyword_end..line_end];
+    let id_start = keyword_end + (line.len() - line.trim_start().len());
+    let id_end = id_end(comment, id_start, line_end);
+    let id = comment[id_start..id_end].to_owned();
+    let token_end = token_end(comment, id_start, line_end);
+    let mut cursor = id_end;
+    let mut rev = None;
+    // `id_end` stops at any `@`, `token_end` only at one beginning a
+    // keyword: when the token runs past this `@`, the rest of it is the
+    // revision as written.
+    if token_end > cursor && comment[cursor..line_end].starts_with('@') {
+        let digits = &comment[cursor + 1..token_end];
+        if (1..=MAX_REV_DIGITS).contains(&digits.len())
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
         {
-            return end;
+            rev = digits.parse().ok();
         }
-        let end = text[at..].find('\n').map_or(text.len(), |n| at + n);
-        self.known = Some((at, end));
-        end
+        cursor = token_end;
     }
+    let (levels, has_note) = match level_list(comment, cursor, line_end) {
+        None => (Levels::Default, true),
+        Some(Ok((levels, after))) => {
+            cursor = after;
+            (levels, true)
+        }
+        Some(Err(stop)) => {
+            cursor = stop;
+            (Levels::Invalid(LevelError::Unclosed), false)
+        }
+    };
+    // The head ends at `cursor`. Only blanks before the next keyword: that
+    // keyword starts the next marker and this one has no note; else the
+    // note runs to the line end, any keyword in it prose.
+    let after_blanks = skip_blanks(comment, cursor, line_end);
+    let next = keyword_start(comment, after_blanks).map(|_| after_blanks);
+    let note = if next.is_some() || !has_note {
+        None
+    } else {
+        let note = comment[cursor..line_end]
+            .trim()
+            .trim_end_matches("*/")
+            .trim();
+        (!note.is_empty()).then(|| note.to_owned())
+    };
+    let marker = Marker {
+        relation,
+        id_latin: is_latin_id(&id),
+        id,
+        rev,
+        levels,
+        note,
+        offset: start,
+    };
+    (marker, next)
+}
+
+/// Where a keyword may start a marker on the line `start..end` of a
+/// comment: past leading blanks and the opener, then blanks. The first line
+/// takes `//` with any further `/` or one `!`, or `/*` with one optional
+/// `*` or `!`; a text without an opener starts at its first non-blank. A
+/// later line (of a block comment) takes at most one `*` that does not
+/// start `*/`.
+fn marker_position(comment: &str, start: usize, end: usize) -> usize {
+    let bytes = comment.as_bytes();
+    let mut at = skip_blanks(comment, start, end);
+    let rest = &bytes[at..end];
+    if start == 0 {
+        if rest.starts_with(b"//") {
+            at += 2;
+            if bytes[at..end].first() == Some(&b'!') {
+                at += 1;
+            } else {
+                while bytes[at..end].first() == Some(&b'/') {
+                    at += 1;
+                }
+            }
+        } else if rest.starts_with(b"/*") {
+            at += 2;
+            if matches!(bytes[at..end].first(), Some(b'*' | b'!')) {
+                at += 1;
+            }
+        }
+    } else if rest.first() == Some(&b'*') && rest.get(1) != Some(&b'/') {
+        at += 1;
+    }
+    // Only ASCII bytes were passed, so `at` is a character boundary.
+    skip_blanks(comment, at, end)
+}
+
+/// The first non-whitespace character from `from` before `to`, or `to`.
+fn skip_blanks(text: &str, from: usize, to: usize) -> usize {
+    text[from..to]
+        .char_indices()
+        .find(|(_, c)| !c.is_whitespace())
+        .map_or(to, |(index, _)| from + index)
+}
+
+/// The relation keyword whose `@` is at `at`, with the offset just after it.
+fn keyword_start(text: &str, at: usize) -> Option<(Relation, usize)> {
+    if text.as_bytes().get(at) != Some(&b'@') {
+        return None;
+    }
+    keyword_at(text, at + 1)
 }
 
 /// Where the ID starting at `from` ends: at whitespace, `@`, `[`, `*/` or `to`.
@@ -400,19 +489,6 @@ fn keyword_at(text: &str, at: usize) -> Option<(Relation, usize)> {
             .is_none_or(char::is_whitespace)
             .then_some((relation, at + word.len()))
     })
-}
-
-/// Where the next `@keyword` begins between `from` and `to`, or `to`.
-fn next_keyword_start(text: &str, from: usize, to: usize) -> usize {
-    let mut at = from;
-    while let Some(relative) = text[at..to].find('@') {
-        let start = at + relative;
-        if keyword_at(text, start + 1).is_some() {
-            return start;
-        }
-        at = start + 1;
-    }
-    to
 }
 
 /// Latin: ASCII letters, digits, `-`, `_`, `.`, `:`, `/`, `#` (`ID#SECTION`;

@@ -37,7 +37,9 @@ As the card modal's (`board-screen.md` "The card modal and page"):
 
 `DocLink({project, docRef, children, className?, tabIndex?, draggable?, ref?})` renders `<a href={docPageHash(project, docRef)}>`. A plain primary click (no Meta, Ctrl, Shift or Alt, not `defaultPrevented`) opens the modal, the anchor its opener; any other click, `auxclick` and `contextmenu` stay the browser's (a new tab opens the page). Every document link outside the Spec tree is one (Tasks, Inbox, Board tiles, a card's targets, Roadmap lanes, Health, Graph's list, Documents, Questions, Flow's Records, `Markdown`); `openDoc` serves the palette and Health's Enter.
 
-**Spec tree links stay** where the tree is meant. `policy.test.ts` pins `sectionHash(…, "tree", …)` outside tests to 17 calls in 14 files: the tree's own navigation (`TextPanel`, `LinksPanel`, `TreeView` 2, `BundlePanel` 2, `NodePane`'s trail); explicit acts (`RoadmapView`'s, `GraphDetails`') and the `o` key (`GraphView`; `FlowView` 2 with its lost-name link); `FlowRecords`' ID-less line; the tree branches of `Markdown` and `DriftPart`; the view's own Open in Spec tree (`DocBody`) and ID-less count (`DocInside`). Inside the tree, links keep moving the tree; `NodePane` adds Open document.
+## Spec tree links stay
+
+Where the tree is meant: `policy.test.ts` pins `sectionHash(…, "tree", …)` outside tests to 17 calls in 15 files: the tree's own navigation (`TextPanel`, `LinksPanel`, `TreeView` 2, `BundlePanel`, `NodePane`'s trail); explicit acts (`RoadmapView`'s, `GraphDetails`', `MapStage`'s) and the `o` key (`GraphView`; `FlowView` 2 with its lost-name link); `FlowRecords`' ID-less line; the tree branches of `Markdown` and `DriftPart`; the view's own Open in Spec tree (`DocBody`) and ID-less count (`DocInside`). Inside the tree, links move the tree; `NodePane` adds Open document.
 
 ## The view
 

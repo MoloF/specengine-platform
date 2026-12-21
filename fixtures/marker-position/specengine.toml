@@ -1,0 +1,22 @@
+# Fixture corpus marker-position (docs/features/marker-position.md
+# "Acceptance criteria", MP4 to MP6): a law book and a small library whose
+# comments hold one marker at a marker position and two marker keywords in
+# prose. `spec verify` lists one row and no `bad_marker`, `spec refs LAW-A`
+# one marker and the two prose lines as mentions, `specengine-eval
+# code-index` one stored marker and two prose keywords. The prefix and kind
+# are code-a's (`LAW`, `law`), so the fixture adds no project word; the four
+# other documents make the five every corpus with a `docs/` tree holds;
+# `[paths]` walks `docs/` itself, where `docs/laws.md` lies. What the reads
+# must give: `expected.json`.
+
+[project]
+slug = "lawbook"
+
+[paths]
+roots = ["docs"]
+
+[ids]
+LAW = { kind = "law", shape = "name" }
+
+[code]
+roots = ["src"]

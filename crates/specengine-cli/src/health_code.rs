@@ -23,8 +23,12 @@
 //!   names it; never by containment, never by a mention. Unbound when a
 //!   selecting rule finds it so, listed with the markers that name it
 //!   without binding and why (`homoglyph`, `unanchored`, `cannot_verify`,
-//!   `relation`, the first that applies). By path, line.
-//! - **Failures**: no `[code]`: both rows `off`, nothing opened; any other
+//!   `relation`, the first that applies). By path, line. Measured, it
+//!   counts coverage per relation group from the same predicate (task spec
+//!   `claims-coverage`, CV1): code (`implements`, `configures`) and tests
+//!   (`verifies`), a group no selecting rule lists `None`, never a 0 (CV2).
+//! - **Failures**: a hub (`HealthRequest::hosted`, which holds no code),
+//!   then no `[code]`: both rows `off`, nothing opened; any other
 //!   step that fails (a bad `[code]`, the index, a refresh, a gap of the
 //!   code walk, a word the build does not know): both `cannot`, its CLI
 //!   line less `spec: ` the cause; the queue's failures fail row 4 alone, a
@@ -72,6 +76,8 @@ const UNBOUND: &str = "unbound";
 /// Row 5 without a rule.
 const NO_RULE: &str =
     "no [[health.bound]] rule: which nodes must be bound is the project's to declare";
+/// Rows 4-6 on a hub (task spec `claims-coverage`): `off`, never a count.
+const HOSTED: &str = "a hub holds no code: the code layer is off";
 /// A non-binding marker whose relation no failing rule lists.
 const RELATION: &str = "relation";
 
@@ -79,7 +85,7 @@ const RELATION: &str = "relation";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowState {
     Measured,
-    /// No `[code]`: the code layer is off.
+    /// No `[code]`, or a hub (which holds no code): the code layer is off.
     Off,
     /// Row 5 without a `[[health.bound]]` rule.
     NotConfigured,
@@ -249,7 +255,35 @@ pub struct UnboundCounts {
     pub selected: usize,
     pub bound: usize,
     pub unbound: usize,
+    /// How far binding has come per relation group (task spec
+    /// `claims-coverage`), from the same predicate.
+    pub coverage: UnboundCoverage,
 }
+
+/// Row 5's coverage per relation group: code ([`CODE_GROUP`]) and tests
+/// ([`TESTS_GROUP`]); a group no selected node's rule lists is `None`,
+/// never a 0 (task spec `claims-coverage` CV1, CV2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct UnboundCoverage {
+    pub code: Option<CoverageGroup>,
+    pub tests: Option<CoverageGroup>,
+}
+
+/// One relation group's coverage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct CoverageGroup {
+    /// The selected nodes a rule selecting them lists a group relation for.
+    pub selected: usize,
+    /// Those bound by a marker of a group relation such a rule lists.
+    pub bound: usize,
+    /// ⌊bound × 100 ÷ selected⌋: 100 means every node.
+    pub percent: usize,
+}
+
+/// The code group: what implements or configures a node.
+const CODE_GROUP: [Relation; 2] = [Relation::Implements, Relation::Configures];
+/// The tests group: what verifies a node. `assumes` is in neither.
+const TESTS_GROUP: [Relation; 1] = [Relation::Verifies];
 
 /// One unbound node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -298,7 +332,7 @@ pub struct CodeRows {
 /// What rows 4-5 leave row 6 (task spec `health-drift`): the call's one
 /// handle, or why there is none.
 pub(crate) enum CodeShare {
-    /// No `[code]`: nothing was opened; the rows' `off` cause.
+    /// No `[code]`, or a hub: nothing was opened; the rows' `off` cause.
     Off(String),
     /// `[code]` does not read: nothing was opened (plain verify's own read
     /// of it names the cause).
@@ -320,21 +354,21 @@ pub(crate) struct SharedIndex {
 
 /// Rows 4-5 of `project`, whose config reads as `text` (row 3's bytes):
 /// never an error, a step that fails is its rows' cause. With the handle
-/// they read, for row 6.
-pub(crate) fn code_rows(env: &Env, project: &ProjectRoot, text: &str) -> (CodeRows, CodeShare) {
+/// they read, for row 6. `hosted` (a hub, which holds no code): both rows
+/// `off` before `[code]` is read, row 6 too through [`CodeShare::Off`].
+pub(crate) fn code_rows(
+    env: &Env,
+    project: &ProjectRoot,
+    text: &str,
+    hosted: bool,
+) -> (CodeRows, CodeShare) {
     let label = project.config_label.as_str();
+    if hosted {
+        return off(HOSTED.to_owned());
+    }
     let code = match CodeConfig::from_toml(text) {
         Ok(Some(code)) => Ok(code),
-        Ok(None) => {
-            let cause = cause_of(&no_code_table(label));
-            let rows = CodeRows {
-                code: None,
-                assumes: CodeRow::not_measured(RowState::Off, vec![cause.clone()]),
-                unbound: CodeRow::not_measured(RowState::Off, vec![cause.clone()]),
-                messages: Vec::new(),
-            };
-            return (rows, CodeShare::Off(cause));
-        }
+        Ok(None) => return off(cause_of(&no_code_table(label))),
         Err(error) => Err(cause_of(&config_error(label, &error))),
     };
     let relations: Vec<&str> = Relation::ALL.into_iter().map(Relation::as_str).collect();
@@ -383,6 +417,17 @@ pub(crate) fn code_rows(env: &Env, project: &ProjectRoot, text: &str) -> (CodeRo
     notes.extend(cannot_notes(UNBOUND, &rows.unbound));
     rows.messages.extend(notes);
     (rows, share)
+}
+
+/// Rows 4-5 `off` for `cause`, nothing opened; row 6 `off` for it too.
+fn off(cause: String) -> (CodeRows, CodeShare) {
+    let rows = CodeRows {
+        code: None,
+        assumes: CodeRow::not_measured(RowState::Off, vec![cause.clone()]),
+        unbound: CodeRow::not_measured(RowState::Off, vec![cause.clone()]),
+        messages: Vec::new(),
+    };
+    (rows, CodeShare::Off(cause))
 }
 
 /// A `<row>: <cause>` note per cause of a row that cannot be measured.
@@ -791,12 +836,16 @@ fn unbound(
         }
     }
     let mut rows: Vec<(NodeKey, UnboundRow)> = Vec::new();
+    let mut code = Tally::default();
+    let mut tests = Tally::default();
     for candidate in &candidates {
         let key = NodeKey {
             file: candidate.file,
             ord: candidate.ord,
         };
         let relations = binding.get(&key);
+        code.add(&CODE_GROUP, rules, &candidate.rules, relations);
+        tests.add(&TESTS_GROUP, rules, &candidate.rules, relations);
         let failed: Vec<usize> = candidate
             .rules
             .iter()
@@ -864,8 +913,59 @@ fn unbound(
         selected: candidates.len(),
         bound: candidates.len() - rows.len(),
         unbound: rows.len(),
+        coverage: UnboundCoverage {
+            code: code.group(),
+            tests: tests.group(),
+        },
     };
     (counts, rows)
+}
+
+/// One relation group's running count over row 5's selected nodes.
+#[derive(Default)]
+struct Tally {
+    selected: usize,
+    bound: usize,
+}
+
+impl Tally {
+    /// A selected node, its selecting rules `selecting` (0-based) and the
+    /// relations of the markers binding it: in the group when one of those
+    /// rules lists a group relation, bound when such a marker's relation is
+    /// one they list (row 5's predicate; no mention is ever in `bound`).
+    fn add(
+        &mut self,
+        group: &[Relation],
+        rules: &[BoundRule],
+        selecting: &[usize],
+        bound: Option<&BTreeSet<&str>>,
+    ) {
+        let mut listed = false;
+        let mut hit = false;
+        for &at in selecting {
+            for relation in &rules[at].relations {
+                if group.iter().any(|member| member.as_str() == relation) {
+                    listed = true;
+                    hit |= bound.is_some_and(|bound| bound.contains(relation.as_str()));
+                }
+            }
+        }
+        if listed {
+            self.selected += 1;
+            if hit {
+                self.bound += 1;
+            }
+        }
+    }
+
+    /// The group's figure, `None` with no selected node.
+    fn group(self) -> Option<CoverageGroup> {
+        (self.selected > 0).then(|| CoverageGroup {
+            selected: self.selected,
+            bound: self.bound,
+            percent: self.bound * 100 / self.selected,
+        })
+    }
 }
 
 /// Why a marker naming an unbound node binds nothing there, the first that
@@ -1005,8 +1105,28 @@ pub(crate) fn summary_lines(rows: &CodeRows, out: &mut String) {
                 "{UNBOUND}: {} of {} selected nodes, {} rules\n",
                 counts.unbound, counts.selected, counts.rules
             ));
+            coverage_line(&counts.coverage, out);
         }
         _ => not_measured_lines(UNBOUND, &rows.unbound, out),
+    }
+}
+
+/// `coverage: code <bound> of <selected> (<percent> %), tests …`, a `None`
+/// group left out; no line when both are (claims-coverage CV1, CV2).
+fn coverage_line(coverage: &UnboundCoverage, out: &mut String) {
+    let parts: Vec<String> = [("code", coverage.code), ("tests", coverage.tests)]
+        .into_iter()
+        .filter_map(|(name, group)| {
+            group.map(|group| {
+                format!(
+                    "{name} {} of {} ({} %)",
+                    group.bound, group.selected, group.percent
+                )
+            })
+        })
+        .collect();
+    if !parts.is_empty() {
+        out.push_str(&format!("coverage: {}\n", parts.join(", ")));
     }
 }
 

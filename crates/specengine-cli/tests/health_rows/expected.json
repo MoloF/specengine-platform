@@ -1,0 +1,11 @@
+{
+  "_comment": "docs/features/claims-coverage.md CV1: `spec health --json`'s `unbound.counts.coverage`, worked out by hand from each tree's markers (`fixtures/code-a/expected.json` lists their bindings); percent is floor(bound * 100 / selected). `ac3`: AC-3's tree (code-a, `[[health.bound]] kinds = [\"law\"]` by default relations, `broken.rs:4` naming LAW-DEFAULT), the spec's own \"Data\" example: of the five laws, code binds LAW-BOUND, LAW-STEP and LAW-ODD (LAW-DEFAULT's one marker is a broken item's, LAW-SOURCE has none), tests LAW-BOUND alone (`crates/tally/tests/bounds.rs:4`). `cv1`: that tree plus \"Fixture\"'s LAW-TESTED (verified by `crates/tally/tests/checks.rs` alone) and LAW-NAMED (a mention alone, `crates/tally/src/named.rs`): seven laws, code still 3, tests 2.",
+  "ac3": {
+    "code": {"selected": 5, "bound": 3, "percent": 60},
+    "tests": {"selected": 5, "bound": 1, "percent": 20}
+  },
+  "cv1": {
+    "code": {"selected": 7, "bound": 3, "percent": 42},
+    "tests": {"selected": 7, "bound": 2, "percent": 28}
+  }
+}

@@ -57,3 +57,10 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/roadmap/RM-0145.md](roadmap/RM-0145.md) task-overlap (pool): tasks touching the same decisions, nodes or symbols, seen before they start · crates/specengine-store, crates/specengine-cli, crates/specengine-mcp, ui · draft
 - [docs/roadmap/RM-0146.md](roadmap/RM-0146.md) microfix-path (pool): a small fix costs little and never passes silently · crates/specengine-cli, crates/specengine-core, plugin · draft
 - [docs/roadmap/RM-0147.md](roadmap/RM-0147.md) decision-capture (pool, last): decisions from chats, merge requests and meetings, by an adapter · plugin · draft
+- [docs/roadmap/RM-0157.md](roadmap/RM-0157.md) gate-claims-note (pool): a write-time note on claimed code · plugin · draft
+- [docs/roadmap/RM-0158.md](roadmap/RM-0158.md) claims-call-neighbours (pool): claims one or two calls from the edited code · crates/specengine-code · draft
+- [docs/roadmap/RM-0159.md](roadmap/RM-0159.md) affected-code (pool): a task's planned code places, stored · crates/specengine-store · draft
+- [docs/roadmap/RM-0160.md](roadmap/RM-0160.md) tail-overflow (pool): bundle names past the output ceiling, not only counted · crates/specengine-cli · draft
+- [docs/roadmap/RM-0161.md](roadmap/RM-0161.md) claims-soak (pool): a soak whose corpus carries code · crates/specengine-http · draft
+- [docs/roadmap/RM-0163.md](roadmap/RM-0163.md) task-claims-unbound (pool): impact --task names markers bound to nothing · crates/specengine-cli · draft
+- [docs/roadmap/RM-0164.md](roadmap/RM-0164.md) claims-cleanup (pool): specengine-eval claims leaves its head worktree and scratch HOME behind · crates/specengine-eval · draft

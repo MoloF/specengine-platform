@@ -153,11 +153,19 @@ fn play(program: &OsStr, label: &str) -> (Vec<Row>, Vec<String>) {
         asked.push("--json");
         let json = copy.run(program, &asked);
         let hash = |text: &str| b3_hash(copy.normalised(text).as_bytes());
+        // docs/features/bundle-claims.md BC5, its test churn: a bundle's JSON
+        // without layer 11 and `claims_summary` (`[]` and `null` here: spec-a
+        // has no `[code]`), as the base commit printed it.
+        let json_text = if args.first() == Some(&"bundle") {
+            common::claims::json_as_before(&json.stdout)
+        } else {
+            json.stdout.clone()
+        };
         rows.push(Row {
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
             code: format!("{} {}", plain.code, json.code),
             text: hash(&plain.stdout),
-            json: hash(&json.stdout),
+            json: hash(&json_text),
             stderr: hash(&plain.stderr),
         });
         outputs.push(plain.stdout);

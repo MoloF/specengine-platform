@@ -1,0 +1,60 @@
+{
+ "_comment": "What docs/features/marker-position.md \"Acceptance criteria\" (MP4, MP5, MP6) says the reads give on this corpus, derived by hand from the spec and the canon (`docs/canon/spec-cli-refs.md`, `docs/canon/spec-verify-output.md`), never copied from a run. `src/lib.rs` line 1 holds a marker at a marker position; line 4 a `@verifies` after prose, line 5 an `@implements` after `TODO:`: both prose, no marker, their `LAW-A` mentions of `prose`'s item (rule 2: own lines above it). Columns are 1-based bytes at the `@` (a marker) or at the ID (a mention). On 0.52.3 the same files gave three markers (`implements LAW-A` line 1, `verifies to).` line 4 `bad_marker dangling`, `implements LAW-A` line 5) and one mention (line 4): three verify rows.",
+ "markers": [
+  {"row": "implements | src/lib.rs:1:4 | LAW-A | resolved | unversioned | default | item .::bound function_item", "line": 1}
+ ],
+ "mentions": [
+  {"row": "mention | src/lib.rs:4:11 | LAW-A | resolved | item .::prose function_item", "line": 4},
+  {"row": "mention | src/lib.rs:5:22 | LAW-A | resolved | item .::prose function_item", "line": 5}
+ ],
+ "prose_keywords": 2,
+ "refs": {
+  "text": [
+   "LAW-A | law | Bound | docs/laws.md:12 | rev 1 (none written)",
+   "implements | src/lib.rs:1:4 | LAW-A | resolved | unversioned | default | item .::bound function_item",
+   "mention | src/lib.rs:4:11 | LAW-A | resolved | item .::prose function_item",
+   "mention | src/lib.rs:5:22 | LAW-A | resolved | item .::prose function_item",
+   "refs: markers 1, mentions 2; code files 1 (.rs 1, .ron 0), skipped 0"
+  ],
+  "json": {
+   "ref": "LAW-A",
+   "reason": null,
+   "notes": [],
+   "nodes": [
+    {
+     "id": "LAW-A",
+     "kind": "law",
+     "title": "Bound",
+     "path": "docs/laws.md",
+     "line": 12,
+     "rev": 1,
+     "rev_written": false,
+     "markers": [
+      {"relation": "implements", "path": "src/lib.rs", "line": 1, "column": 4, "token": "LAW-A", "id": "LAW-A", "rev": null, "id_state": "resolved", "fix": null, "rev_state": "unversioned", "levels": ["sig", "body"], "levels_state": "default", "note": null, "binding": {"kind": "item", "qpath": ".::bound", "item_kind": "function_item", "line": 2, "ambiguity": null, "category": null}}
+     ],
+     "mentions": [
+      {"path": "src/lib.rs", "line": 4, "column": 11, "written": "LAW-A", "id_state": "resolved", "fix": null, "binding": {"kind": "item", "qpath": ".::prose", "item_kind": "function_item", "line": 6, "ambiguity": null, "category": null}},
+      {"path": "src/lib.rs", "line": 5, "column": 22, "written": "LAW-A", "id_state": "resolved", "fix": null, "binding": {"kind": "item", "qpath": ".::prose", "item_kind": "function_item", "line": 6, "ambiguity": null, "category": null}}
+     ]
+    }
+   ],
+   "code": {"files": 1, "rs": 1, "ron": 0, "skipped": 0},
+   "omitted": {"markers": 0, "mentions": 0}
+  }
+ },
+ "verify": {
+  "rows": [
+   {"node": "LAW-A", "relation": "implements", "file": "src/lib.rs", "kind": "item", "symbol": ".::bound", "item_kind": "function_item", "state": "unlocked", "category": null, "detail": null, "class": "check", "pre_existing": false, "markers": [{"line": 1, "rev": null}], "node_rev": 1, "lock": null, "compared": null, "levels": null, "anchor": null}
+  ]
+ },
+ "index": {"markers": 1, "mentions": 2},
+ "eval": {"markers": {"total": 1, "prose_keywords": 2}},
+ "format_5": {
+  "_comment": "MP5: the two rows 0.52.3 stored for the prose lines (planted through sqlite3 beside a stamp of another analyzer), and the line-5 mention it skipped as a marker's own token.",
+  "planted_markers": [
+   {"relation": "verifies", "token": "to).", "id": "to).", "line": 4, "column": 47, "note": null},
+   {"relation": "implements", "token": "LAW-A", "id": "LAW-A", "line": 5, "column": 10, "note": "once the split lands"}
+  ],
+  "skipped_mention_line": 5
+ }
+}

@@ -350,8 +350,13 @@ fn sr3_every_configured_fixture_reads_back_as_parsed() {
     // since docs/features/pack.md "Acceptance criteria", PK3, added
     // `fixtures/plant-diary`, 23 since docs/features/auto-rule.md "Fixture"
     // added `fixtures/auto-mini`, 24 since docs/features/reference-promotion.md
-    // "Acceptance criteria" added `fixtures/promote-mini`.
-    assert_eq!(fixtures.len(), 24, "premise: the configured fixtures");
+    // "Acceptance criteria" added `fixtures/promote-mini`, 25 since
+    // docs/features/marker-position.md "Acceptance criteria" added
+    // `fixtures/marker-position`, 26 since docs/features/bundle-claims.md
+    // "Data" added `fixtures/code-claims`, 27 since
+    // docs/features/symbols-file-claims.md "Acceptance criteria" added
+    // `fixtures/file-claims`.
+    assert_eq!(fixtures.len(), 27, "premise: the configured fixtures");
     let mut files = 0;
     for name in &fixtures {
         let corpus = Corpus::copy_of(name, &scratch, name);

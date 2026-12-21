@@ -89,6 +89,25 @@ pub fn without_doc_modal_keys(text: &str) -> String {
     })
 }
 
+/// `text` (one compact `spec impact` document) as the build before
+/// task-claims (RM-0153, docs/features/task-claims.md "Data", **JSON**)
+/// printed it, every other byte kept: `claims` out of the document (the
+/// object holding `truncated`, `code` and `claims`), `task` out of `input`
+/// (the one holding `ref`, `symbol`, `since` and `task`), `outside` and
+/// `mentions` out of `truncated` (the one holding `seeds`, `delta` and
+/// them).
+pub fn without_task_claims_keys(text: &str) -> String {
+    without_where(text, &|key: &str, keys: &[String]| {
+        let has = |names: &[&str]| names.iter().all(|name| keys.iter().any(|key| key == name));
+        match key {
+            "claims" => has(&["truncated", "code", "claims"]),
+            "task" => has(&["ref", "symbol", "since", "task"]),
+            "outside" | "mentions" => has(&["seeds", "delta", "outside", "mentions"]),
+            _ => false,
+        }
+    })
+}
+
 fn without_where(text: &str, keys: Dropped<'_>) -> String {
     let bytes = text.as_bytes();
     let mut at = 0;
@@ -224,7 +243,14 @@ fn array(text: &str, bytes: &[u8], at: &mut usize, keys: Dropped<'_>, out: &mut 
 /// the one `,"practices":[]` closing `layers` this build adds: taken out
 /// (and required exactly once) before a golden of the build before is
 /// compared. A stream holding no bundle document passes as it is.
+///
+/// docs/features/bundle-claims.md BC5, its test churn: layer 11 and
+/// `claims_summary` are taken out first, the bundle read back as the build
+/// before printed it ([`super::claims::json_as_before`]: only layer 11 and
+/// the claims line may differ).
 pub fn without_empty_layer_ten(text: &str) -> String {
+    // An exit-1 bundle (`layers` null) loses its `claims_summary: null` too.
+    let text = &super::claims::json_as_before(text);
     if !text.starts_with('{') || !text.contains("\"layers\":{") {
         return text.to_owned();
     }

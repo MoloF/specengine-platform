@@ -31,6 +31,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/features/board-subtasks.md](features/board-subtasks.md) shipped
 - [docs/features/board-ui.md](features/board-ui.md) shipped
 - [docs/features/bundle-bindings.md](features/bundle-bindings.md) shipped
+- [docs/features/bundle-claims.md](features/bundle-claims.md) shipped
 - [docs/features/canvas-clicks.md](features/canvas-clicks.md) shipped
 - [docs/features/card-context.md](features/card-context.md) shipped
 - [docs/features/card-questions.md](features/card-questions.md) shipped
@@ -39,6 +40,9 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/features/card-trace.md](features/card-trace.md) shipped
 - [docs/features/check-binding.md](features/check-binding.md) shipped
 - [docs/features/citation-sweep.md](features/citation-sweep.md) shipped
+- [docs/features/claims-coverage.md](features/claims-coverage.md) shipped
+- [docs/features/claims-recall.md](features/claims-recall.md) shipped
+- [docs/features/claims-rules.md](features/claims-rules.md) shipped
 - [docs/features/code-refs.md](features/code-refs.md) shipped
 - [docs/features/code-tools.md](features/code-tools.md) shipped
 - [docs/features/collision-names.md](features/collision-names.md) shipped
@@ -122,6 +126,7 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/features/lock-levels-verify.md](features/lock-levels-verify.md) shipped
 - [docs/features/lock-levels.md](features/lock-levels.md) shipped
 - [docs/features/lock-rebase.md](features/lock-rebase.md) shipped
+- [docs/features/marker-position.md](features/marker-position.md) shipped
 - [docs/features/mcp-read.md](features/mcp-read.md) shipped
 - [docs/features/mixed-load-memory.md](features/mixed-load-memory.md) shipped
 - [docs/features/node-history.md](features/node-history.md) shipped
@@ -188,6 +193,8 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/features/symbol-discriminator.md](features/symbol-discriminator.md) shipped
 - [docs/features/symbol-index.md](features/symbol-index.md) shipped
 - [docs/features/symbol-reads.md](features/symbol-reads.md) shipped
+- [docs/features/symbols-file-claims.md](features/symbols-file-claims.md) shipped
+- [docs/features/task-claims.md](features/task-claims.md) shipped
 - [docs/features/task-mandate.md](features/task-mandate.md) shipped
 - [docs/features/task-package.md](features/task-package.md) shipped
 - [docs/features/tested-evidence.md](features/tested-evidence.md) shipped
@@ -328,4 +335,11 @@ A shard of [docs/index.md](index.md), the index's one entry point.
 - [docs/roadmap/RM-0148.md](roadmap/RM-0148.md) shipped
 - [docs/roadmap/RM-0149.md](roadmap/RM-0149.md) shipped
 - [docs/roadmap/RM-0150.md](roadmap/RM-0150.md) shipped
+- [docs/roadmap/RM-0151.md](roadmap/RM-0151.md) shipped
+- [docs/roadmap/RM-0152.md](roadmap/RM-0152.md) shipped
+- [docs/roadmap/RM-0153.md](roadmap/RM-0153.md) shipped
+- [docs/roadmap/RM-0154.md](roadmap/RM-0154.md) shipped
+- [docs/roadmap/RM-0155.md](roadmap/RM-0155.md) shipped
+- [docs/roadmap/RM-0156.md](roadmap/RM-0156.md) shipped
+- [docs/roadmap/RM-0162.md](roadmap/RM-0162.md) shipped
 - [docs/specs/specengine-platform/03-critique-of-initial-spec.md](specs/specengine-platform/03-critique-of-initial-spec.md) shipped

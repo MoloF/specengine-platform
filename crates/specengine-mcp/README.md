@@ -57,7 +57,7 @@ The measurement build, never default: `probe_output {tokens}` -> `tokens` × 4 b
 | `comments.rs`, `references.rs` | the comment and reference tools (`comments.md`, `work-references.md`; the image block): arguments, texts, asserts |
 | `collisions.rs` | the collision tools (`collision_tools`, `collision-pass.md`): arguments, descriptions, asserts |
 | `resources.rs` | `list` (200 per page), the node template, `parse`, `read`, `percent_encode`, `percent_decode`, the error codes |
-| `mirror.rs` | `input_schema`, `output_schema` (`rmcp::schemars`, inlined, every key required); the mirror types of the CLI's `--json` documents (review, `SimilarShape`, intake, drift, code, a record's keys, a one-key `Choice`, `BundleRowShape`, `ImpactDocument`, `TraceDocument`, layer C's; `kind` free), schema only |
+| `mirror.rs` | `input_schema`, `output_schema` (`rmcp::schemars`, inlined, every key required); the mirror types of the CLI's `--json` documents (review, `SimilarShape`, intake, drift, code, a record's keys, a one-key `Choice`, bundle rows and claims, `ImpactDocument`, `TraceDocument`, layer C's; `kind` free), schema only |
 | `review.rs` | the owner's form (`review_tools`, its description and asserts): `review` (`stage_form` first, the capability check, the era: `review-form.md`), `resume` (round 2), `answered` (the answer -> `StageBody`), `after` (`stage`, the read after it, the outcome lines); `form_of` (by family), `value` (one line, escaped, cut); `mcp_review` drops `delegated` |
 | `probes.rs` | `probes` only: `probe_output`, `probe_sleep`, a hub's `HUB_PROBES` |
 | `main.rs` | clap CLI, the quiet panic hook, current-thread tokio runtime, exit codes |

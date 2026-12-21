@@ -59,6 +59,18 @@
 //!   not-included line, one past `PRACTICE_RULES_MAX` (128) of its practice
 //!   is counted in `more`. Without a discipline nothing is queried and the
 //!   body, the text and `bundle_hash` are those of a bundle before layer 10.
+//! - **Claims** (task spec `bundle-claims`): with rows read, layer 11
+//!   holds the nodes the markers on and beside the targets' bound code
+//!   claim ([`claims_of`]), each a header, ` | claimed <relation> <same
+//!   item|same file> <place>[ +<m>]` and a document's summary, then one
+//!   also line counting the rest (mentions, unresolved IDs, `verifies`
+//!   co-claims), fitted after layer 10 against the whole reserve. Every
+//!   claim node (layer 11's and the earlier layers' claimed candidates)
+//!   is named: placed, a tail line, or in one claims line, first under
+//!   `## Not included`, reserved whole in the frame and held as it stands
+//!   by every fit, so the minimum counts it and a fit never fails. No row
+//!   read (no `[code]`, causes (1), (3), (8)): no layer, no line, no key's
+//!   value but `null`.
 //! - **`bundle_hash`**: `b3:` and the hex BLAKE3 of the body's bytes as
 //!   printed; the text and the JSON carry the same value.
 //!
@@ -84,7 +96,13 @@
 //! <node> | <relation> | <place> | <binding> | layer <layer> | sync <sync>[ <category>][ <detail>]
 //! [  sig <signature>]
 //!
+//! ## Claims
+//! <name> | <kind or -> | <title or -> | <path>:<line>[ | archived] | claimed <relation> <scope> <place>[ +<m>]
+//! <summary>
+//! also: [mentions <ID>, …[ +<k>]][; same-file mentions <n>][; unresolved <n>][; verifies <n>]
+//!
 //! ## Not included
+//! - claims <ID>, …[ +<k>: spec symbols --file <path>]
 //! - <name> | <title or -> | <n> tokens
 //! - <k> more
 //! bundle_hash b3:<64 hex digits>
@@ -107,6 +125,9 @@ use specengine_model::{BindingRow, TestedRow};
 use specengine_store::{GitEnv, SqliteIndex, b3_hash};
 
 use crate::bindings::{SetRow, set_bindings_with, tested_of};
+use crate::bundle_claims::{
+    CLAIMS_MENTIONS_MAX, CLAIMS_NAMED_MAX, ClaimNode, ClaimPlace, Claims, claims_of,
+};
 use crate::cap::{OUTPUT_CAP_CHARS, header as show_header, row_line};
 use crate::corpus::{holders_warning, indexed_in, locate};
 use crate::graph::FollowedType;
@@ -186,13 +207,43 @@ pub struct Bundle {
     pub tail: Vec<TailEntry>,
     /// Not included and not listed: the `- <k> more` line's `k` (0: none).
     pub more: usize,
+    /// Layer 11's summary (task spec `bundle-claims`): `None` when no code
+    /// row was read.
+    pub claims: Option<ClaimsSummary>,
+}
+
+/// What layer 11 left in the claims line and counted (task spec
+/// `bundle-claims`, "Data").
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClaimsSummary {
+    /// The claims line's IDs, in claim order, at most [`CLAIMS_NAMED_MAX`].
+    pub unplaced: Vec<String>,
+    /// The claims line's `+<k>`: claim nodes neither named nor placed.
+    pub more: usize,
+    /// `spec symbols --file <path>` when `more` is not 0, `<path>` the
+    /// first unnamed node's first claim file.
+    pub pointer: Option<String>,
+    /// The same-item mentions' IDs, at most [`CLAIMS_MENTIONS_MAX`].
+    pub mentions: Vec<String>,
+    pub mentions_more: usize,
+    pub file_mentions: usize,
+    pub unresolved: usize,
+    pub verifies: usize,
+    /// The also line is in the body (the last of layer 11); `false` when
+    /// it was left out (a not-included line or counted in `- <k> more`)
+    /// and when there is none (every count zero).
+    pub also_placed: bool,
 }
 
 impl Bundle {
-    /// Every node and row not included: the tail lines and the `more`
-    /// count.
+    /// Every node and row not included: the tail lines, the `more` count,
+    /// and the claims line's IDs and `+<k>`.
     pub fn not_included(&self) -> usize {
-        self.tail.len() + self.more
+        let claims = self
+            .claims
+            .as_ref()
+            .map_or(0, |claims| claims.unplaced.len() + claims.more);
+        self.tail.len() + self.more + claims
     }
 
     /// The items or rows placed in `layer`.
@@ -255,8 +306,10 @@ pub struct BundleItem {
     pub working_answer: Option<WorkingAnswer>,
     /// The node's own estimate.
     pub tokens_est: u32,
-    /// Its file is Tier 3 (only a named target can be).
+    /// Its file is Tier 3 (a named target, or a claim of layer 11).
     pub archived: bool,
+    /// Layer 11's: where its claim sits (task spec `bundle-claims`).
+    pub claim: Option<ClaimPlace>,
 }
 
 /// An open question's `working_answer:`.
@@ -658,10 +711,17 @@ fn answer(
         git: &asked.request.git,
         input,
     };
-    let code = code_rows(&code_read, index, graph, &layers, beside);
+    let (code, claims) = code_rows(&code_read, index, graph, &layers, beside);
     messages.extend(code.note.clone().map(Message::Note));
-    let (bundle, note) =
-        assemble_noted(graph, &layers, &code, asked.budget, asked.source, chars_max)?;
+    let (bundle, note) = assemble_claims(
+        graph,
+        &layers,
+        &code,
+        claims.as_ref(),
+        asked.budget,
+        asked.source,
+        chars_max,
+    )?;
     messages.extend(note.map(Message::Note));
     outcome.bundle = Some(bundle);
     outcome.messages = messages;
@@ -705,7 +765,8 @@ impl CodeRows {
 
 /// The rows of layers 5 and 9 (see the module documentation) from one
 /// judge over the targets, the nodes within them and layer 4's candidates
-/// (and `beside`'s set, its rows given to it); without `[code]` none, no
+/// (and `beside`'s set, its rows given to it), and layer 11's claims from
+/// the same read (`None` when no row was read); without `[code]` none, no
 /// note, the code index untouched.
 fn code_rows(
     read: &CodeRead<'_>,
@@ -713,12 +774,12 @@ fn code_rows(
     graph: &SpecGraph<'_>,
     layers: &BundleLayers,
     beside: Option<&mut Beside<'_>>,
-) -> CodeRows {
+) -> (CodeRows, Option<Claims>) {
     if matches!(CodeConfig::from_toml(read.text), Ok(None)) {
         if let Some(beside) = beside {
             beside.rows = Some(BesideRows::default());
         }
-        return CodeRows::default();
+        return (CodeRows::default(), None);
     }
     let project = read.project;
     let scheme = &project.config.scheme;
@@ -787,8 +848,9 @@ fn code_rows(
         .into_iter()
         .collect();
 
+    // The main read keeps its snapshot's markers and mentions: layer 11's.
     let read_rows = set_bindings_with(
-        project, read.text, read.git, index, read.input, &keys, &also,
+        project, read.text, read.git, index, read.input, &keys, &also, true,
     );
     let tested = match &read_rows.tested {
         Some(tested) => headed
@@ -815,7 +877,7 @@ fn code_rows(
     let (tests, bindings): (Vec<SetRow>, Vec<SetRow>) = rows.into_iter().partition(|row| {
         LockRelation::from_name(&row.row.relation) == Some(LockRelation::Verifies)
     });
-    CodeRows {
+    let code = CodeRows {
         bindings: bindings
             .into_iter()
             .filter(|row| !row.nodes.is_disjoint(&targets))
@@ -826,7 +888,26 @@ fn code_rows(
             .collect(),
         tested,
         note: read_rows.note,
-    }
+    };
+    // Layer 11 (task spec `bundle-claims`): the snapshot's keys of the
+    // bound files that the set dropped, judged by the spec corpus read
+    // again, built once the code read is done (one corpus alive at a time).
+    let claims = read_rows.around.as_ref().map(|around| {
+        // No bound row, no bound file: nothing claimed, no corpus built.
+        if code.bindings.is_empty() {
+            return Claims::default();
+        }
+        let mut corpus = Corpus::new(read.input, scheme, &project.config.paths);
+        let paths: Vec<&str> = corpus.resolver.paths().to_vec();
+        let at_of = |key: NodeKey| -> Option<NodeAt> {
+            let path = paths.get(key.file)?;
+            graph
+                .file_of(path)
+                .map(|file| NodeAt { file, ord: key.ord })
+        };
+        claims_of(graph, layers, &mut corpus, &at_of, &code.bindings, around)
+    });
+    (code, claims)
 }
 
 /// [`Beside`]'s rows when its bundle stopped before reading the code
@@ -876,6 +957,7 @@ pub(crate) fn beside_rows(
         &input,
         &keys,
         &also_keys,
+        false,
     );
     let all: BTreeSet<NodeKey> = set.union(&also).copied().collect();
     BesideRows {
@@ -936,12 +1018,19 @@ struct Prepared {
     placed: Placed,
     text: String,
     entry: TailEntry,
+    /// The node it shows; `None` for a code row and the also line.
+    node: Option<NodeAt>,
+    /// Its index in the claims line when it is a claim node (task spec
+    /// `bundle-claims`): placed or a tail line, it leaves the line.
+    claim: Option<usize>,
 }
 
 /// What a placed candidate adds to its layer.
 enum Placed {
     Item(BundleItem),
     Row(BundleRow),
+    /// Layer 11's also line: the body alone (its counts are the summary's).
+    Also,
 }
 
 /// What a text adds to the body: its characters and its thousandths of a
@@ -994,13 +1083,32 @@ fn assemble(
     assemble_noted(graph, layers, code, budget, source, chars_max).map(|(bundle, _)| bundle)
 }
 
-/// The frame, the minimum, then the greedy fit (see the module
-/// documentation), every fit within `chars_max` characters; and the note
-/// naming layer 10's rules when their not-included line found no room.
+/// [`assemble_claims`] without layer 11 (the fit differential's).
+#[cfg(test)]
 fn assemble_noted(
     graph: &SpecGraph<'_>,
     layers: &BundleLayers,
     code: &CodeRows,
+    budget: u32,
+    source: &BudgetSource,
+    chars_max: usize,
+) -> Result<(Bundle, Option<String>), CliError> {
+    assemble_claims(graph, layers, code, None, budget, source, chars_max)
+}
+
+/// The not-included section's heading.
+const NOT_INCLUDED: &str = "\n## Not included\n";
+
+/// The frame, the minimum, then the greedy fit (see the module
+/// documentation), every fit within `chars_max` characters; and the note
+/// naming layer 10's rules when their not-included line found no room.
+/// `claims`: layer 11 (task spec `bundle-claims`); `None`, no code row
+/// read: no layer, no claims line.
+fn assemble_claims(
+    graph: &SpecGraph<'_>,
+    layers: &BundleLayers,
+    code: &CodeRows,
+    claims: Option<&Claims>,
     budget: u32,
     source: &BudgetSource,
     chars_max: usize,
@@ -1010,6 +1118,14 @@ fn assemble_noted(
         .iter()
         .map(|&at| target_forms(graph, at, &code.tested_lines(BundleLayer::Targets, at)))
         .collect();
+    // Every claim node, in claim order: a node named elsewhere leaves it.
+    let mut line = ClaimsLine::new(graph, claims);
+    let claim_items = claims
+        .into_iter()
+        .flat_map(|claims| claims.nodes.iter())
+        .filter(|node| !node.earlier)
+        .map(|node| prepare_claim(graph, node));
+    let also = claims.and_then(|claims| prepare_also(graph, claims));
     let mut candidates: Vec<Prepared> = layers
         .candidates
         .iter()
@@ -1027,8 +1143,15 @@ fn assemble_noted(
                 .iter()
                 .map(|row| prepare_row(row, BundleLayer::Tests)),
         )
+        .chain(claim_items)
+        .chain(also)
+        .map(|mut candidate| {
+            candidate.claim = candidate.node.and_then(|at| line.holds(at));
+            candidate
+        })
         .collect();
-    // Layers 1-4, 5, 6-8, 9, 10; within a layer the order given (stable).
+    // Layers 1-4, 5, 6-8, 9, 10, 11; within a layer the order given
+    // (stable).
     candidates.sort_by_key(|candidate| candidate.layer);
 
     let names: Vec<String> = layers
@@ -1047,13 +1170,19 @@ fn assemble_noted(
     // candidates may need, as a bundle without a discipline does, so they
     // are that bundle's at any budget (DP7); layer 10 comes after them (the
     // practices' decision record), each rule fitted against the line
-    // counting every candidate.
+    // counting every candidate; layer 11 after it, against the same.
     let practices = candidates
         .iter()
         .filter(|candidate| candidate.layer == BundleLayer::Practices)
         .count()
         + uncounted;
-    let reserved = candidates.len() + uncounted - practices
+    // Layer 11's items are never not-included entries: the claims line
+    // names them (its also line may be one).
+    let in_line = candidates
+        .iter()
+        .filter(|candidate| candidate.layer == BundleLayer::Claims && candidate.claim.is_some())
+        .count();
+    let reserved = candidates.len() + uncounted - practices - in_line
         + targets
             .iter()
             .map(|target| target.children.len())
@@ -1062,6 +1191,27 @@ fn assemble_noted(
     let reserve_measure = Measure::of(&reserve);
     let (whole_more, whole_reserve) = reserve_of(reserved + practices);
     let whole_reserve_measure = Measure::of(&whole_reserve);
+    // The section alone, held with the claims line when no other entry
+    // reserves it (the line never grows from empty).
+    let section_measure = if line.is_empty() {
+        Measure::default()
+    } else {
+        Measure::of(NOT_INCLUDED)
+    };
+    // What a fit holds back: the reserve (`whole`: layers 10 and 11's)
+    // and the claims line as it stands once the part is placed.
+    let held = |whole: bool, claims: Measure, claims_empty: bool| -> Measure {
+        let (base, base_empty) = if whole {
+            (whole_reserve_measure, whole_reserve.is_empty())
+        } else {
+            (reserve_measure, reserve.is_empty())
+        };
+        match (claims_empty, base_empty) {
+            (true, _) => base,
+            (false, true) => section_measure.plus(claims),
+            (false, false) => base.plus(claims),
+        }
+    };
     // The frame parts of targets `i..`: their marked headers (none past the
     // end, so an empty target list cannot panic).
     let rest = |from: usize| -> String {
@@ -1073,9 +1223,14 @@ fn assemble_noted(
             .collect()
     };
 
-    // The minimum: the frame.
+    // The minimum: the frame, the claims line whole in its reserve.
+    let framed_reserve = match (line.is_empty(), reserve.is_empty()) {
+        (true, _) => reserve.clone(),
+        (false, true) => format!("{NOT_INCLUDED}{}", line.text),
+        (false, false) => format!("{NOT_INCLUDED}{}{reserved_more}", line.text),
+    };
     let frame = format!(
-        "{body}{}\n{}{reserve}",
+        "{body}{}\n{}{framed_reserve}",
         targets.first().map_or("", |target| target.marked.as_str()),
         rest(1)
     );
@@ -1104,8 +1259,10 @@ fn assemble_noted(
         .iter()
         .map(|&layer| (layer, Vec::new()))
         .collect();
-    let mut not_included: Vec<TailEntry> = Vec::new();
-    let mut outlined: Vec<TailEntry> = Vec::new();
+    // Not-included entries, each with its index in the claims line when it
+    // is a claim node.
+    let mut not_included: Vec<(TailEntry, Option<usize>)> = Vec::new();
+    let mut outlined: Vec<(TailEntry, Option<usize>)> = Vec::new();
     for (index, target) in targets.iter().enumerate() {
         let separator = if index > 0 { "\n" } else { "" };
         let separator_measure = Measure::of(separator);
@@ -1114,7 +1271,7 @@ fn assemble_noted(
         let around = measured
             .plus(separator_measure)
             .plus(Measure::of(&rest(index + 1)))
-            .plus(reserve_measure);
+            .plus(held(false, line.measure, line.is_empty()));
         let header = format!("{}\n", target.marked);
         let mut forms = vec![(ItemForm::Text, &target.full)];
         if let Some(outline) = &target.outline {
@@ -1134,18 +1291,20 @@ fn assemble_noted(
         body.push_str(text);
         measured = measured.plus(separator_measure).plus(text_measure);
         if form != ItemForm::Text {
-            outlined.extend(target.children.iter().cloned());
+            outlined.extend(target.children.iter().cloned().map(|entry| (entry, None)));
         }
         let mut item = target.item.clone();
         item.form = form;
         placed[0].1.push(item);
     }
 
-    // Layers 2 to 10, in order: an item or a row enters iff the body with
-    // it and the reserve fits (layer 10's: the whole one).
+    // Layers 2 to 11, in order: an item or a row enters iff the body with
+    // it, the reserve (layers 10 and 11: the whole one) and the claims line
+    // as it would then stand fits.
     let mut current: Option<BundleLayer> = None;
     let mut bindings = Vec::new();
     let mut tests = Vec::new();
+    let mut also_placed = false;
     for candidate in candidates {
         let heading = if current == Some(candidate.layer) {
             "\n".to_owned()
@@ -1153,16 +1312,28 @@ fn assemble_noted(
             format!("\n## {}\n", layer_heading(candidate.layer))
         };
         let part = Measure::of(&heading).plus(Measure::of(&candidate.text));
-        let held = if candidate.layer == BundleLayer::Practices {
-            whole_reserve_measure
-        } else {
-            reserve_measure
-        };
-        if measured.plus(part).plus(held).fits(budget, chars_max) {
+        let whole = matches!(
+            candidate.layer,
+            BundleLayer::Practices | BundleLayer::Claims
+        );
+        let after = candidate.claim.map(|index| (index, line.without(index)));
+        let (claims_measure, claims_empty) = after
+            .as_ref()
+            .map_or((line.measure, line.is_empty()), |(_, (text, measure))| {
+                (*measure, text.is_empty())
+            });
+        if measured
+            .plus(part)
+            .plus(held(whole, claims_measure, claims_empty))
+            .fits(budget, chars_max)
+        {
             body.push_str(&heading);
             body.push_str(&candidate.text);
             measured = measured.plus(part);
             current = Some(candidate.layer);
+            if let Some((index, (text, measure))) = after {
+                line.name(index, text, measure);
+            }
             match candidate.placed {
                 Placed::Item(item) => {
                     if let Some((_, items)) = placed
@@ -1174,13 +1345,16 @@ fn assemble_noted(
                 }
                 Placed::Row(row) if candidate.layer == BundleLayer::Tests => tests.push(row),
                 Placed::Row(row) => bindings.push(row),
+                Placed::Also => also_placed = true,
             }
-        } else {
-            not_included.push(candidate.entry);
+        } else if candidate.layer != BundleLayer::Claims || candidate.claim.is_none() {
+            // A layer 11 item left out stays in the claims line.
+            not_included.push((candidate.entry, candidate.claim));
         }
     }
 
-    // The not-included list: lines while the body fits, the rest counted.
+    // The not-included list: the claims line first, then lines while the
+    // body fits, the rest counted (a claim node's in the claims line).
     // Layer 10's rules are listed when the whole line fits after layers
     // 1-9; else (no rule was placed then) only theirs, which their reserve
     // keeps room for, and a note counts the rules left unlisted.
@@ -1189,56 +1363,105 @@ fn assemble_noted(
     let mut counted = uncounted;
     let mut more_text = &whole_more;
     let mut unlisted = None;
-    if practices > 0 && !measured.plus(whole_reserve_measure).fits(budget, chars_max) {
+    if practices > 0
+        && !measured
+            .plus(held(true, line.measure, line.is_empty()))
+            .fits(budget, chars_max)
+    {
         let before = listed.len();
-        listed.retain(|entry| entry.layer != BundleLayer::Practices);
-        unlisted = Some(before - listed.len() + uncounted);
+        let in_claims = listed
+            .iter()
+            .filter(|(entry, claim)| entry.layer == BundleLayer::Practices && claim.is_some())
+            .count();
+        listed.retain(|(entry, _)| entry.layer != BundleLayer::Practices);
+        unlisted = Some(before - listed.len() - in_claims + uncounted);
         counted = 0;
         more_text = &reserved_more;
     }
+    // Per entry: the entries after it that `- <k> more` would count (a
+    // claim node left out is the claims line's).
+    let mut later = vec![0usize; listed.len()];
+    let mut after_count = 0;
+    for (index, (_, claim)) in listed.iter().enumerate().rev() {
+        later[index] = after_count;
+        if claim.is_none() {
+            after_count += 1;
+        }
+    }
     let mut tail = Vec::new();
-    if !listed.is_empty() || counted > 0 {
-        let section = "\n## Not included\n";
+    if !listed.is_empty() || counted > 0 || !line.is_empty() {
+        let section = NOT_INCLUDED;
         let section_measure = Measure::of(section);
         let more_measure = Measure::of(more_text);
         let mut lines = String::new();
         let mut lines_measure = Measure::default();
-        for (index, entry) in listed.iter().enumerate().take(BUNDLE_TAIL_LINES) {
-            let line = tail_line(entry);
-            let line_measure = Measure::of(&line);
-            let more = if index + 1 < listed.len() || counted > 0 {
+        for (index, (entry, claim)) in listed.iter().enumerate().take(BUNDLE_TAIL_LINES) {
+            let text = tail_line(entry);
+            let text_measure = Measure::of(&text);
+            let named = claim.map(|index| (index, line.without(index)));
+            let claims_measure = named
+                .as_ref()
+                .map_or(line.measure, |(_, (_, measure))| *measure);
+            let more = if later[index] > 0 || counted > 0 {
                 more_measure
             } else {
                 Measure::default()
             };
             let with = measured
                 .plus(section_measure)
+                .plus(claims_measure)
                 .plus(lines_measure)
-                .plus(line_measure)
+                .plus(text_measure)
                 .plus(more);
             if !with.fits(budget, chars_max) {
                 break;
             }
-            lines.push_str(&line);
-            lines_measure = lines_measure.plus(line_measure);
+            lines.push_str(&text);
+            lines_measure = lines_measure.plus(text_measure);
             tail.push(entry.clone());
+            if let Some((index, (text, measure))) = named {
+                line.name(index, text, measure);
+            }
         }
         body.push_str(section);
+        body.push_str(&line.text);
         body.push_str(&lines);
-        measured = measured.plus(section_measure).plus(lines_measure);
-        let more = listed.len() - tail.len() + counted;
+        measured = measured
+            .plus(section_measure)
+            .plus(line.measure)
+            .plus(lines_measure);
+        let more = left_counted(&listed, tail.len()) + counted;
         if more > 0 {
             let more_line = format!("- {more} more\n");
             body.push_str(&more_line);
             measured = measured.plus(Measure::of(&more_line));
         }
     }
-    let more = listed.len() - tail.len() + counted;
+    let more = left_counted(&listed, tail.len()) + counted;
     let note = unlisted.map(|rules| {
         format!(
             "practices: {rules} rules left out and not listed: the budget leaves no room for \
              their not-included line"
         )
+    });
+    let claims = claims.map(|claims| {
+        let (unplaced, line_more, pointer) = line.summary();
+        ClaimsSummary {
+            unplaced,
+            more: line_more,
+            pointer,
+            mentions: claims
+                .mentions
+                .iter()
+                .take(CLAIMS_MENTIONS_MAX)
+                .map(|&at| graph.name(at))
+                .collect(),
+            mentions_more: claims.mentions.len().saturating_sub(CLAIMS_MENTIONS_MAX),
+            file_mentions: claims.file_mentions,
+            unresolved: claims.unresolved,
+            verifies: claims.verifies,
+            also_placed,
+        }
     });
 
     Ok((
@@ -1254,9 +1477,160 @@ fn assemble_noted(
             tests,
             tail,
             more,
+            claims,
         },
         note,
     ))
+}
+
+/// The entries of `listed` past its first `printed` that `- <k> more`
+/// counts: a claim node's is the claims line's.
+fn left_counted(listed: &[(TailEntry, Option<usize>)], printed: usize) -> usize {
+    listed
+        .get(printed..)
+        .unwrap_or_default()
+        .iter()
+        .filter(|(_, claim)| claim.is_none())
+        .count()
+}
+
+/// The claims line (task spec `bundle-claims`, "Data"): every claim node
+/// in claim order with its first claim file; a node named elsewhere
+/// (placed, or a tail line) leaves it. `- claims <ID>, …[ +<k>: spec
+/// symbols --file <path>]`, at most [`CLAIMS_NAMED_MAX`] IDs; none when
+/// every node is named elsewhere.
+struct ClaimsLine {
+    /// (name, first claim file), in claim order.
+    nodes: Vec<(String, String)>,
+    /// A node's index in `nodes`.
+    index: BTreeMap<NodeAt, usize>,
+    named: Vec<bool>,
+    /// The nodes still in it.
+    left: usize,
+    /// The first index not named: the line reads from it.
+    first: usize,
+    /// Its text now, its line end included (empty: no line), and its
+    /// measure.
+    text: String,
+    measure: Measure,
+}
+
+impl ClaimsLine {
+    fn new(graph: &SpecGraph<'_>, claims: Option<&Claims>) -> Self {
+        let order: &[ClaimNode] = claims.map_or(&[], |claims| claims.nodes.as_slice());
+        let nodes: Vec<(String, String)> = order
+            .iter()
+            .map(|node| (graph.name(node.node), node.place.file.clone()))
+            .collect();
+        let index = order
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (node.node, index))
+            .collect();
+        let mut line = Self {
+            named: vec![false; nodes.len()],
+            left: nodes.len(),
+            first: 0,
+            nodes,
+            index,
+            text: String::new(),
+            measure: Measure::default(),
+        };
+        line.text = line.text_without(None);
+        if !line.text.is_empty() {
+            line.measure = Measure::of(&line.text);
+        }
+        line
+    }
+
+    fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    /// The index of `at` while it is in the line.
+    fn holds(&self, at: NodeAt) -> Option<usize> {
+        self.index
+            .get(&at)
+            .copied()
+            .filter(|&index| !self.named[index])
+    }
+
+    /// The nodes in the line, `skip` aside, the first [`CLAIMS_NAMED_MAX`]
+    /// and one more at most, and how many there are.
+    fn left_without(&self, skip: Option<usize>) -> (Vec<&(String, String)>, usize) {
+        let skipped = skip.is_some_and(|index| !self.named.get(index).copied().unwrap_or(true));
+        let count = self.left - usize::from(skipped);
+        let shown = (self.first..self.nodes.len())
+            .filter(|&index| !self.named[index] && Some(index) != skip)
+            .take(CLAIMS_NAMED_MAX + 1)
+            .map(|index| &self.nodes[index])
+            .collect();
+        (shown, count)
+    }
+
+    /// The line's text with `skip` named elsewhere.
+    fn text_without(&self, skip: Option<usize>) -> String {
+        let (shown, count) = self.left_without(skip);
+        if count == 0 {
+            return String::new();
+        }
+        let ids: Vec<String> = shown
+            .iter()
+            .take(CLAIMS_NAMED_MAX)
+            .map(|(name, _)| one_line(name))
+            .collect();
+        let mut text = format!("- claims {}", ids.join(", "));
+        if let Some((_, file)) = shown.get(CLAIMS_NAMED_MAX) {
+            text.push_str(&format!(
+                " +{}: spec symbols --file {}",
+                count - CLAIMS_NAMED_MAX,
+                one_line(file)
+            ));
+        }
+        text.push('\n');
+        text
+    }
+
+    /// The line's text and measure once `index` is named elsewhere.
+    fn without(&self, index: usize) -> (String, Measure) {
+        let text = self.text_without(Some(index));
+        let measure = if text.is_empty() {
+            Measure::default()
+        } else {
+            Measure::of(&text)
+        };
+        (text, measure)
+    }
+
+    /// `index` named elsewhere: the line becomes `text`, measured.
+    fn name(&mut self, index: usize, text: String, measure: Measure) {
+        if let Some(named) = self.named.get_mut(index)
+            && !*named
+        {
+            *named = true;
+            self.left -= 1;
+        }
+        while self.named.get(self.first).copied().unwrap_or(false) {
+            self.first += 1;
+        }
+        self.text = text;
+        self.measure = measure;
+    }
+
+    /// Its IDs, its `+<k>` and its pointer, as it stands.
+    fn summary(&self) -> (Vec<String>, usize, Option<String>) {
+        let (shown, count) = self.left_without(None);
+        let unplaced = shown
+            .iter()
+            .take(CLAIMS_NAMED_MAX)
+            .map(|(name, _)| name.clone())
+            .collect();
+        let more = count.saturating_sub(CLAIMS_NAMED_MAX);
+        let pointer = shown
+            .get(CLAIMS_NAMED_MAX)
+            .map(|(_, file)| format!("spec symbols --file {file}"));
+        (unplaced, more, pointer)
+    }
 }
 
 /// The not-included reserve of `n` entries: its `- <n> more` line, and
@@ -1284,6 +1658,7 @@ pub fn layer_key(layer: BundleLayer) -> &'static str {
         BundleLayer::Terms => "terms",
         BundleLayer::Tests => "tests",
         BundleLayer::Practices => "practices",
+        BundleLayer::Claims => "claims",
     }
 }
 
@@ -1300,6 +1675,7 @@ pub fn layer_heading(layer: BundleLayer) -> &'static str {
         BundleLayer::Terms => "Terms",
         BundleLayer::Tests => "Tests",
         BundleLayer::Practices => "Practices",
+        BundleLayer::Claims => "Claims",
     }
 }
 
@@ -1344,6 +1720,7 @@ fn target_forms(graph: &SpecGraph<'_>, at: NodeAt, tested: &str) -> TargetForms 
         working_answer: None,
         tokens_est: node.tokens_est,
         archived: node.archived,
+        claim: None,
     };
     TargetForms {
         item,
@@ -1456,13 +1833,123 @@ fn prepare(graph: &SpecGraph<'_>, candidate: &BundleCandidate, tested: &str) -> 
         working_answer,
         tokens_est: node.map_or(0, |node| node.tokens_est),
         archived: graph.is_tier3(at.file),
+        claim: None,
     };
     Prepared {
         layer,
         placed: Placed::Item(item),
         text,
         entry: tail_entry(graph, at, layer),
+        node: Some(at),
+        claim: None,
     }
+}
+
+/// A layer 11 item (task spec `bundle-claims`, "Data"): the header,
+/// ` | archived` in a Tier 3 file, ` | claimed <relation> <scope>
+/// <place>[ +<m>]`, then a document's summary (a section: the header
+/// alone); its not-included entry is never printed (the claims line names
+/// it).
+fn prepare_claim(graph: &SpecGraph<'_>, claim: &ClaimNode) -> Prepared {
+    let at = claim.node;
+    let node = graph.node(at);
+    let place = &claim.place;
+    let archived = graph.is_tier3(at.file);
+    let mut header = base_header(graph, at);
+    if archived {
+        header.push_str(" | archived");
+    }
+    header.push_str(&format!(
+        " | claimed {} {} {}",
+        place.relation,
+        place.scope.words(),
+        one_line(&place.place_text())
+    ));
+    if place.sites > 1 {
+        header.push_str(&format!(" +{}", place.sites - 1));
+    }
+    let mut text = format!("{header}\n");
+    let form = match summary(graph, at) {
+        Some(summary) => {
+            text.push_str(&summary);
+            ItemForm::Summary
+        }
+        None => ItemForm::Header,
+    };
+    let item = BundleItem {
+        name: graph.name(at),
+        kind: node.and_then(|node| node.kind.clone()),
+        title: node.and_then(|node| node.title.clone()),
+        path: graph.paths()[at.file].to_owned(),
+        line: graph.line(at),
+        form,
+        status: None,
+        via: None,
+        working_answer: None,
+        tokens_est: node.map_or(0, |node| node.tokens_est),
+        archived,
+        claim: Some(place.clone()),
+    };
+    Prepared {
+        layer: BundleLayer::Claims,
+        placed: Placed::Item(item),
+        text,
+        entry: tail_entry(graph, at, BundleLayer::Claims),
+        node: Some(at),
+        claim: None,
+    }
+}
+
+/// Layer 11's also line (task spec `bundle-claims`, "Data"): `also: `
+/// and its parts that are not zero, `; `-joined (`mentions <ID>, …[
+/// +<k>]`, `same-file mentions <n>`, `unresolved <n>`, `verifies <n>`);
+/// none when every part is zero. Left out, the entry `also | claim
+/// counts`, placed at the first bound file.
+fn prepare_also(graph: &SpecGraph<'_>, claims: &Claims) -> Option<Prepared> {
+    let mut parts = Vec::new();
+    if !claims.mentions.is_empty() {
+        let names: Vec<String> = claims
+            .mentions
+            .iter()
+            .take(CLAIMS_MENTIONS_MAX)
+            .map(|&at| one_line(&graph.name(at)))
+            .collect();
+        let mut part = format!("mentions {}", names.join(", "));
+        let more = claims.mentions.len().saturating_sub(CLAIMS_MENTIONS_MAX);
+        if more > 0 {
+            part.push_str(&format!(" +{more}"));
+        }
+        parts.push(part);
+    }
+    for (word, count) in [
+        ("same-file mentions", claims.file_mentions),
+        ("unresolved", claims.unresolved),
+        ("verifies", claims.verifies),
+    ] {
+        if count > 0 {
+            parts.push(format!("{word} {count}"));
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let text = format!("also: {}\n", parts.join("; "));
+    let entry = TailEntry {
+        name: "also".to_owned(),
+        title: Some("claim counts".to_owned()),
+        path: claims.first_file.clone().unwrap_or_default(),
+        line: 1,
+        tokens_est: tokens_est(&text),
+        layer: BundleLayer::Claims,
+    };
+    Some(Prepared {
+        layer: BundleLayer::Claims,
+        placed: Placed::Also,
+        text,
+        entry,
+        node: None,
+        claim: None,
+    })
 }
 
 /// A code row's text (`spec show --bindings`' row line without its
@@ -1498,6 +1985,8 @@ fn prepare_row(row: &SetRow, layer: BundleLayer) -> Prepared {
         }),
         text,
         entry,
+        node: None,
+        claim: None,
     }
 }
 
@@ -1567,7 +2056,7 @@ fn working_answer_line(graph: &SpecGraph<'_>, index: usize) -> String {
 
 /// A document's summary as written, its line end added; `None` for a
 /// section or a document without one.
-fn summary(graph: &SpecGraph<'_>, at: NodeAt) -> Option<String> {
+pub(crate) fn summary(graph: &SpecGraph<'_>, at: NodeAt) -> Option<String> {
     if at.ord != 0 {
         return None;
     }
@@ -1629,6 +2118,40 @@ struct BundleJson<'a> {
     layers: Option<LayersJson<'a>>,
     tail: Option<Vec<TailJson<'a>>>,
     more: Option<usize>,
+    /// Task spec `bundle-claims`: `null` when no code row was read.
+    claims_summary: Option<ClaimsSummaryJson<'a>>,
+}
+
+#[derive(Serialize)]
+struct ClaimsSummaryJson<'a> {
+    unplaced: &'a [String],
+    more: usize,
+    pointer: Option<&'a str>,
+    mentions: &'a [String],
+    mentions_more: usize,
+    file_mentions: usize,
+    unresolved: usize,
+    verifies: usize,
+    also_placed: bool,
+}
+
+/// A layer 11 item: the bundle item's keys, then `claim`.
+#[derive(Serialize)]
+struct ClaimItemJson<'a> {
+    #[serde(flatten)]
+    item: ItemJson<'a>,
+    claim: Option<ClaimJson<'a>>,
+}
+
+#[derive(Serialize)]
+struct ClaimJson<'a> {
+    relation: &'static str,
+    scope: &'static str,
+    file: &'a str,
+    symbol: Option<&'a str>,
+    item_kind: Option<&'a str>,
+    line: Option<u64>,
+    sites: usize,
 }
 
 /// Every layer's key, in print order, its items (`[]` when empty); layers
@@ -1653,6 +2176,29 @@ impl Serialize for LayersJson<'_> {
                     })
                     .collect();
                 map.serialize_entry(layer_key(layer), &rows)?;
+                continue;
+            }
+            if layer == BundleLayer::Claims {
+                let items: Vec<ClaimItemJson<'_>> = self
+                    .0
+                    .layers
+                    .iter()
+                    .filter(|(placed, _)| *placed == layer)
+                    .flat_map(|(_, items)| items)
+                    .map(|item| ClaimItemJson {
+                        item: item_json(item),
+                        claim: item.claim.as_ref().map(|place| ClaimJson {
+                            relation: place.relation,
+                            scope: place.scope.as_str(),
+                            file: &place.file,
+                            symbol: place.symbol.as_deref(),
+                            item_kind: place.item_kind.as_deref(),
+                            line: place.line,
+                            sites: place.sites,
+                        }),
+                    })
+                    .collect();
+                map.serialize_entry(layer_key(layer), &items)?;
                 continue;
             }
             let items: Vec<ItemJson<'_>> = self
@@ -1765,6 +2311,19 @@ fn view(outcome: &BundleOutcome) -> BundleJson<'_> {
                 .collect()
         }),
         more: bundle.map(|bundle| bundle.more),
+        claims_summary: bundle
+            .and_then(|bundle| bundle.claims.as_ref())
+            .map(|claims| ClaimsSummaryJson {
+                unplaced: &claims.unplaced,
+                more: claims.more,
+                pointer: claims.pointer.as_deref(),
+                mentions: &claims.mentions,
+                mentions_more: claims.mentions_more,
+                file_mentions: claims.file_mentions,
+                unresolved: claims.unresolved,
+                verifies: claims.verifies,
+                also_placed: claims.also_placed,
+            }),
     }
 }
 

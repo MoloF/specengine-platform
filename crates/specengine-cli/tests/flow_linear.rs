@@ -230,8 +230,11 @@ impl Digests {
 /// discipline is the build before's JSON but for `layers.practices: []`,
 /// the one `,"practices":[]` closing `layers` this build adds; taken out
 /// (and required exactly once) before the bytes are compared. Any other
-/// document passes as it is.
+/// document passes as it is. docs/features/bundle-claims.md BC5, its test
+/// churn: layer 11 and `claims_summary` out first
+/// ([`common::claims::json_as_before`]).
 fn without_empty_layer_ten(json: &str) -> String {
+    let json = &common::claims::json_as_before(json);
     if !json.contains("\"layers\":{") {
         return json.to_owned();
     }

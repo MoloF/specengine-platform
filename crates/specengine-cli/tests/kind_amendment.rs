@@ -1872,7 +1872,7 @@ fn ac_r10_the_review_is_a_new_files_46_keys() {
     let sets = fixture.as_object().expect("sets");
     assert_eq!(
         sets.len(),
-        193,
+        195,
         "no set added by the amendment: 41, health-left's three, \
          rev-discipline's `RevisionRow`, drift-queue's `DriftEvidence`, \
          health-code's ten, roadmap-screen's ten, bundle-bindings' `BindingRow`, \
@@ -1900,7 +1900,8 @@ fn ac_r10_the_review_is_a_new_files_46_keys() {
          (docs/features/specengine-guide.md, GU6) and comments' six \
          (docs/features/comments.md, HTTP) and work-references' five \
          (docs/features/work-references.md, Documents) and reference-promotion's \
-         `InSpec` (docs/canon/work-references-promotion-surfaces.md, Documents and text)"
+         `InSpec` (docs/canon/work-references-promotion-surfaces.md, Documents and text) \
+         and claims-coverage's two (docs/features/claims-coverage.md, CV3)"
     );
     // drift-queue's one: `{hash, rows, more}` as stored
     // (`docs/features/drift-queue.md` "Review, inbox, round, stage").

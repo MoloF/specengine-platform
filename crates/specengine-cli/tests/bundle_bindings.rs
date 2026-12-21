@@ -607,7 +607,10 @@ const STEADY_GROUPS: [&[&str]; 4] = [
 /// bundle here holds) and PREM-001 is bound once more in a target's own
 /// file, `counter.rs`; the premise: those bindings are rows of PREM-001,
 /// and the bundles' nodes are judged as before. M: rows taken by the
-/// target's file.
+/// target's file. Since docs/features/bundle-claims.md the site in
+/// `counter.rs` is a claim beside the targets: the bundles are compared
+/// with layer 11 and the claims line read back as before, and GOAL-01's
+/// PREM-001 claim gains that one site.
 #[test]
 fn bundle_is_unchanged_by_unrelated_code() {
     let repo = golden("bb-rd1");
@@ -669,16 +672,45 @@ fn bundle_is_unchanged_by_unrelated_code() {
     // rows by file (its seam shared with `verify --node`) is reported as
     // the bundle's change; the message says whether the premise held.
     let premise_held = judged_views(&repo, &ids) == judged;
-    for (read, again) in before.iter().zip(reads()) {
+    // docs/features/bundle-claims.md "Description and interactions": PREM-001's new site in
+    // `counter.rs` is a claim of every target bound there (layer 11, one
+    // more site), the 500 files' are no bound file's; so each bundle is the
+    // one before but for layer 11 and the claims line (both read back as
+    // the build before printed them, `common::claims`), and GOAL-01's
+    // PREM-001 claim counts one site more.
+    let as_before = |read: &Read| {
+        (
+            read.code(),
+            common::claims::text_as_before(&read.text.stdout),
+            common::claims::json_as_before(&read.json_run.stdout),
+            read.text.stderr.clone(),
+        )
+    };
+    let again = reads();
+    for (read, again) in before.iter().zip(&again) {
         assert_eq!(
-            again.bytes(),
-            read.bytes(),
-            "{}: unchanged by unrelated code (premise, the nodes judged as before: \
-             {premise_held})\n{}",
+            as_before(again),
+            as_before(read),
+            "{}: unchanged by unrelated code but for layer 11 (premise, the nodes judged \
+             as before: {premise_held})\n{}",
             read.what,
-            first_difference(&again, read)
+            first_difference(again, read)
         );
     }
+    let sites = |read: &Read| {
+        read.layer("claims")
+            .into_iter()
+            .find(|item| item["name"] == "PREM-001")
+            .and_then(|item| item["claim"]["sites"].as_u64())
+            .unwrap_or_else(|| panic!("{}: PREM-001 claimed\n{}", read.what, read.show()))
+    };
+    // STEADY_GROUPS' first group at u32::MAX: GOAL-01, everything placed.
+    assert_eq!(before[1].what, again[1].what);
+    assert_eq!(
+        sites(&again[1]),
+        sites(&before[1]) + 1,
+        "GOAL-01: PREM-001's new site in counter.rs counted"
+    );
     assert!(
         premise_held,
         "premise: the bundles' nodes are judged as before"
@@ -998,9 +1030,18 @@ fn bindings_follow_criteria() {
     neighbour(&repo);
     let read = bundle_of(&repo, &["GOAL-01"], ALL);
     read.answered();
+    // docs/features/bundle-claims.md: layer 11 (GOAL-01's co-claims in
+    // `counter.rs`) last.
     assert_eq!(
         headings(&read.body()),
-        ["Targets", "Criteria", "Bindings", "Neighbours", "Tests"],
+        [
+            "Targets",
+            "Criteria",
+            "Bindings",
+            "Neighbours",
+            "Tests",
+            "Claims"
+        ],
         "the canon order\n{}",
         read.show()
     );
@@ -1078,8 +1119,26 @@ fn frame_reserve_counts_binding_rows() {
     let frame = bundle_of(&repo, &["GOAL-01"], &low.to_string());
     frame.answered();
     let body = frame.body();
+    // docs/features/bundle-claims.md "Data": the claims line first under
+    // `## Not included`, naming every co-claim (none placed at the
+    // minimum), and the also line, fitted as one item, counted in the more
+    // line with the rows.
+    let claims: Vec<String> = all
+        .layer("claims")
+        .iter()
+        .map(|item| text(&item["name"]).to_owned())
+        .collect();
+    assert!(!claims.is_empty(), "premise: GOAL-01's co-claims");
+    let also = usize::from(
+        common::claims::claims_section(&all.body())
+            .is_some_and(|section| section.lines().any(|line| line.starts_with("also: "))),
+    );
     assert!(
-        body.ends_with(&format!("\n## Not included\n- {rows} more\n")),
+        body.ends_with(&format!(
+            "\n## Not included\n- claims {}\n- {} more\n",
+            claims.join(", "),
+            rows + also
+        )),
         "the frame's reserve counts the {rows} rows\n{}",
         frame.show()
     );
@@ -1108,8 +1167,11 @@ fn before_file() -> PathBuf {
 /// discipline is the build before's JSON but for `layers.practices: []`,
 /// the one `,"practices":[]` closing `layers` this build adds; taken out
 /// (and required exactly once) before the bytes are compared. Any other
-/// document passes as it is.
+/// document passes as it is. docs/features/bundle-claims.md BC5, its test
+/// churn: layer 11 and `claims_summary` out first
+/// ([`common::claims::json_as_before`]).
 fn without_empty_layer_ten(json: &str) -> String {
+    let json = &common::claims::json_as_before(json);
     if !json.contains("\"layers\":{") {
         return json.to_owned();
     }
@@ -2047,6 +2109,10 @@ fn median(mut call: impl FnMut() -> Duration) -> Duration {
 ///
 /// `cargo nextest run -p specengine-cli --release --test bundle_bindings
 /// bundle_bindings_cost --run-ignored ignored-only --no-capture`
+///
+/// docs/features/bundle-claims.md BC9: with `SPECENGINE_BASE_SPEC=<spec
+/// 0.52.3>` it also times this build's bundles against 0.52.3's on the same
+/// state (see the end of the test).
 #[test]
 #[ignore = "manual (TE-3): release, figures recorded in the spec"]
 fn bundle_bindings_cost() {
@@ -2113,6 +2179,64 @@ fn bundle_bindings_cost() {
         show < Duration::from_secs(1),
         "task show: {show:?} against 1 s"
     );
+
+    // docs/features/bundle-claims.md BC9: with `SPECENGINE_BASE_SPEC`
+    // naming 0.52.3's `spec`, the same reads by both binaries on this state
+    // (the base under a `HOME` of its own: its index is its own format),
+    // warm, two rounds, each the median of five, interleaved; this build's
+    // `bundle GOAL-01` (layer 11 read and fitted: GOAL-01's code claims
+    // other nodes in `counter.rs`) within +10 % of 0.52.3's in each round.
+    let Some(base) = std::env::var_os("SPECENGINE_BASE_SPEC") else {
+        return;
+    };
+    let base = PathBuf::from(base);
+    let ours = vars_of(&repo);
+    let base_home = repo.scratch.home("base-0.52.3");
+    let theirs = with_var(&ours, "HOME", base_home.as_os_str());
+    let timed = |program: &Path, vars: &[(OsString, OsString)], args: &[&str]| {
+        median(|| {
+            let started = Instant::now();
+            let run = run_program(program, &repo.root, args, vars);
+            let took = started.elapsed();
+            assert!(run.code == 0 && !run.stdout.is_empty(), "{}", run.show());
+            took
+        })
+    };
+    let ours_program = PathBuf::from(common::SPEC);
+    for (program, vars) in [(&base, &theirs), (&ours_program, &ours)] {
+        // Warm: each binary's index and code refresh done once.
+        let warm = run_program(program, &repo.root, &["bundle", "GOAL-01"], vars);
+        assert_eq!(warm.code, 0, "{}", warm.show());
+    }
+    let reads: [&[&str]; 2] = [
+        &["bundle", "GOAL-01"],
+        &["bundle", "PIECE-COUNTER", "--budget", "10000"],
+    ];
+    for round in 1..=2 {
+        let mut figures = Vec::new();
+        for args in reads {
+            let then = timed(base.as_path(), theirs.as_slice(), args);
+            let now = timed(ours_program.as_path(), ours.as_slice(), args);
+            figures.push((args.join(" "), now, then));
+        }
+        eprintln!(
+            "BC9 round {round}: code-a + 10 000 unrelated .rs files, warm, median of 5: {}",
+            figures
+                .iter()
+                .map(|(read, now, then)| format!(
+                    "{read}: this build {} ms, 0.52.3 {} ms",
+                    now.as_millis(),
+                    then.as_millis()
+                ))
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+        let (_, now, then) = &figures[0];
+        assert!(
+            now.as_secs_f64() <= then.as_secs_f64() * 1.10,
+            "round {round}: bundle GOAL-01 {now:?} against 0.52.3's {then:?} (+10 %)"
+        );
+    }
 }
 
 /// TE-5, the owner's pilots by hand (`#[ignore]`, read-only): with
@@ -2290,16 +2414,27 @@ fn rows_past_the_ceiling_are_left_out_whole() {
         total,
         "each row once: placed, listed or counted"
     );
-    let lines: Vec<String> = tail
-        .iter()
-        .map(|entry| {
+    // docs/features/bundle-claims.md "Data": the claims line, when the
+    // bundle prints one, first under `## Not included`, its IDs
+    // `claims_summary.unplaced`.
+    let claims_line = common::claims::claims_line(&body).map(|line| {
+        assert_eq!(
+            json!(line.ids),
+            read.json()["claims_summary"]["unplaced"],
+            "the claims line is the summary's"
+        );
+        format!("- claims {}", line.ids.join(", "))
+    });
+    let lines: Vec<String> = claims_line
+        .into_iter()
+        .chain(tail.iter().map(|entry| {
             format!(
                 "- {} | {} | {} tokens",
                 text(&entry["name"]),
                 text(&entry["title"]),
                 entry["tokens_est"]
             )
-        })
+        }))
         .chain((more > 0).then(|| format!("- {more} more")))
         .collect();
     assert_eq!(

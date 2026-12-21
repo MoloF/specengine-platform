@@ -18,10 +18,11 @@ Load the skills `specengine:read-spec` and `specengine:ask-owner` with the Skill
 
 1. Read the task with `get_task` and its `task_id`: the criteria, the plan, the targets. A package marked stale is no stop: read the current nodes with `get_context_bundle` and say so in your report.
 2. For each criterion, a test that passes on the intended behaviour and turns red when it breaks; for a regression criterion, try the change that must turn it red and name it.
-3. Where the project's languages take markers, bind each test to the criterion it verifies with a `@verifies` marker, as the project's `CLAUDE.md` shows.
+3. Where the project's languages take markers, bind each test to the criterion it verifies with a `@verifies` marker, as the project's `CLAUDE.md` shows. Write a marker keyword only to bind code; in prose, write the word without its at-sign.
 4. Work only in the worktree the task is claimed in, on its branch, and only in the areas the project gives tests. A task already in progress and claimed in this worktree when you start is not yours to claim, report or complete: whoever claimed it reports the run.
 5. Run the tests the project names, narrowly first, then as its `CLAUDE.md` asks before handing over. A defect in the code is a finding for the implementation role, not a fix of yours.
-6. A gap (a criterion that cannot be checked by an action, the code and the spec at odds): `ask_question` or `report_discrepancy` with the `task_id` and your `working_answer`, and keep going on that answer.
+6. Call `get_impact` with the `task_id`: it lists the rules claimed on the code the task changed and the tests that reach them. A rule the change touched that no test reaches: name it in your report. Raise `ask_question` on it only when the change altered that rule's behaviour.
+7. A gap (a criterion that cannot be checked by an action, the code and the spec at odds): `ask_question` or `report_discrepancy` with the `task_id` and your `working_answer`, and keep going on that answer.
 
 ## Your results are a claim
 
@@ -39,4 +40,4 @@ The task gate refuses a write outside an approved, claimed task. Stop, quote the
 
 ## Report
 
-Start with the verdict: every criterion covered and green, or not. Then per criterion the test that covers it and its result; the failures with what failed and where; the commands you ran; the records you raised, by ID.
+Start with the verdict: every criterion covered and green, or not. Then per criterion the test that covers it and its result; the failures with what failed and where; each rule the change touched that no test reaches; the commands you ran; the records you raised, by ID.

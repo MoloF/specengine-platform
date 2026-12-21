@@ -6,10 +6,13 @@ import type {
   BindingPlace,
   BindingRow,
   BundleBindingRow,
+  BundleClaim,
+  BundleClaimItem,
   BundleItem,
   BundleLayers,
   BundleVia,
   BundleView,
+  ClaimsSummary,
   CheckCause,
   CheckCounts,
   CheckFinding,
@@ -167,7 +170,8 @@ const KEYS = {
   // docs/features/ui-tree-node.md "Data": Snippet {segments: {text, hit}[], cut_start, cut_end}.
   Snippet: { segments: true, cut_start: true, cut_end: true } satisfies Record<keyof Snippet, true>,
   SnippetSegment: { text: true, hit: true } satisfies Record<keyof SnippetSegment, true>,
-  // docs/canon/spec-cli-bundle.md "Output": {refs, reason, notes, task, budget, tokens, chars, bytes, bundle_hash, body, layers, tail, more}.
+  // docs/canon/spec-cli-bundle.md "Output": {refs, reason, notes, task, budget, tokens, chars, bytes, bundle_hash, body, layers, tail, more};
+  // `claims_summary` after `more` since docs/features/bundle-claims.md "Acceptance criteria", BC8.
   BundleView: {
     refs: true,
     reason: true,
@@ -182,6 +186,7 @@ const KEYS = {
     layers: true,
     tail: true,
     more: true,
+    claims_summary: true,
   } satisfies Record<keyof BundleView, true>,
   // Same heading: an item {name, kind, title, path, line, form, status, via, working_answer, tokens_est, archived}.
   BundleItem: {
@@ -203,8 +208,9 @@ const KEYS = {
   WorkingAnswer: { name: true, written: true, path: true, line: true, state: true } satisfies Record<keyof WorkingAnswer, true>,
   // Same heading: `tail` entries {name, title, path, line, tokens_est, layer}.
   TailEntry: { name: true, title: true, path: true, line: true, tokens_est: true, layer: true } satisfies Record<keyof TailEntry, true>,
-  // docs/canon/spec-cli-bundle.md "Layers": the ten JSON keys in print order, `practices` last since
-  // docs/features/department-practices.md "Acceptance criteria", DP5.
+  // docs/canon/spec-cli-bundle.md "Layers": the JSON keys in print order, `practices` tenth since
+  // docs/features/department-practices.md "Acceptance criteria", DP5, `claims` eleventh and last since
+  // docs/features/bundle-claims.md "Acceptance criteria", BC8.
   BundleLayers: {
     targets: true,
     open_questions: true,
@@ -216,6 +222,7 @@ const KEYS = {
     terms: true,
     tests: true,
     practices: true,
+    claims: true,
   } satisfies Record<keyof BundleLayers, true>,
   // crates/specengine-cli/README.md "Output and the cap": a shown node, `span_hash` included;
   // docs/features/norm-hash.md "Data": `norm_hash` right before it; docs/canon/code-reads.md
@@ -324,12 +331,12 @@ const CITED: Record<keyof typeof KEYS, string> = {
   SearchHit: "id, kind, title, path, line, ord, archived, snippet",
   Snippet: "segments, cut_start, cut_end",
   SnippetSegment: "text, hit",
-  BundleView: "refs, reason, notes, task, budget, tokens, chars, bytes, bundle_hash, body, layers, tail, more",
+  BundleView: "refs, reason, notes, task, budget, tokens, chars, bytes, bundle_hash, body, layers, tail, more, claims_summary",
   BundleItem: "name, kind, title, path, line, form, status, via, working_answer, tokens_est, archived",
   BundleVia: "type, direction",
   WorkingAnswer: "name, written, path, line, state",
   TailEntry: "name, title, path, line, tokens_est, layer",
-  BundleLayers: "targets, open_questions, ancestors, criteria, bindings, decisions, neighbours, terms, tests, practices",
+  BundleLayers: "targets, open_questions, ancestors, criteria, bindings, decisions, neighbours, terms, tests, practices, claims",
   // docs/features/norm-hash.md "Data": JSON node {id, ..., sections, norm_hash, span_hash, ...};
   // docs/canon/code-reads.md "spec show --bindings": `bindings` after `links`; RM-0094's `ancestors`
   // after `omitted`; docs/features/node-history.md "Acceptance criteria" (NH12): `history` after `bindings`.
@@ -836,6 +843,8 @@ describe("the binding row types (UI-1 of bundle-bindings)", () => {
       "tests BundleBindingRow",
       // Layer 10 (docs/features/department-practices.md "Acceptance criteria", DP5): nodes.
       "practices BundleItem",
+      // Layer 11 (docs/features/bundle-claims.md "Acceptance criteria", BC8): nodes, each with where its claim sits.
+      "claims BundleClaimItem",
     ]);
   });
 
@@ -884,6 +893,82 @@ describe("the binding row types (UI-1 of bundle-bindings)", () => {
       detail: "any detail",
     };
     expect(Object.values(row)).toHaveLength(6);
+  });
+});
+
+/**
+ * BC8 of docs/features/bundle-claims.md: layer 11's item (the bundle item's 11 keys, then `claim`),
+ * its claim's 7 keys, the bundle's `claims_summary` and its 9 keys, as the spec's "Data" writes them,
+ * `also_placed` last since the core added it (the bundle-claims UI's second iteration);
+ * a claim's relation and scope closed tables that still take any other word.
+ */
+const CLAIM_KEYS = {
+  BundleClaim: { relation: true, scope: true, file: true, symbol: true, item_kind: true, line: true, sites: true } satisfies Record<keyof BundleClaim, true>,
+  ClaimsSummary: {
+    unplaced: true,
+    more: true,
+    pointer: true,
+    mentions: true,
+    mentions_more: true,
+    file_mentions: true,
+    unresolved: true,
+    verifies: true,
+    also_placed: true,
+  } satisfies Record<keyof ClaimsSummary, true>,
+};
+
+/** The key lists as the spec's "Data" writes them, copied verbatim. */
+const CLAIM_CITED: Record<keyof typeof CLAIM_KEYS, string> = {
+  BundleClaim: "relation, scope, file, symbol, item_kind, line, sites",
+  ClaimsSummary: "unplaced, more, pointer, mentions, mentions_more, file_mentions, unresolved, verifies, also_placed",
+};
+
+const BUNDLE_CLAIMS = '`docs/features/bundle-claims.md` "Data"';
+
+describe("the claim types (BC8 of bundle-claims)", () => {
+  it.each(Object.keys(CLAIM_KEYS) as (keyof typeof CLAIM_KEYS)[])("%s has exactly the spec's keys, declared in its order", (name) => {
+    expect(Object.keys(CLAIM_KEYS[name]).join(", ")).toBe(CLAIM_CITED[name]);
+    expect(declaredKeys(name).join(", ")).toBe(CLAIM_CITED[name]);
+  });
+
+  it.each(["BundleClaim", "BundleClaimItem", "ClaimsSummary", "KnownClaimRelation", "ClaimRelation", "KnownClaimScope", "ClaimScope"])("%s cites the spec's Data", (type) => {
+    expect(commentOf(type)).toContain(BUNDLE_CLAIMS);
+  });
+
+  it("types a claim item as a bundle item, key for key, then its claim: 12 keys, the claim last", () => {
+    expect(source).toMatch(/^export type BundleClaimItem = BundleItem & \{ claim: BundleClaim \| null \};$/m);
+    const item: BundleClaimItem = {
+      name: "LAW-Y",
+      kind: "law",
+      title: "Yield",
+      path: "docs/laws.md",
+      line: 9,
+      form: "header",
+      status: null,
+      via: null,
+      working_answer: null,
+      tokens_est: 12,
+      archived: false,
+      claim: { relation: "implements", scope: "same_item", file: "src/counter.rs", symbol: "code_claims::counter::f", item_kind: "function_item", line: 10, sites: 1 },
+    };
+    expect(Object.keys(item)).toEqual([...CITED.BundleItem.split(", "), "claim"]);
+  });
+
+  it("puts the claims summary after more, nullable; the claims layer last of the eleven", () => {
+    expect(declaredKeys("BundleView").slice(-2)).toEqual(["more", "claims_summary"]);
+    expect(source).toMatch(/^ {2}claims_summary: ClaimsSummary \| null;$/m);
+    expect(declaredKeys("BundleLayers")).toEqual(CITED.BundleLayers.split(", "));
+    const none: Pick<BundleView, "claims_summary"> = { claims_summary: null };
+    expect(none.claims_summary).toBeNull();
+  });
+
+  it("lists the three claiming relations and the two scopes in the spec's order, and still takes any other word", () => {
+    const relations = /export type KnownClaimRelation =([^;]+);/.exec(source)?.[1] ?? "";
+    expect(Array.from(relations.matchAll(/"(\w+)"/g), (match) => match[1])).toEqual(["implements", "configures", "assumes"]);
+    const scopes = /export type KnownClaimScope =([^;]+);/.exec(source)?.[1] ?? "";
+    expect(Array.from(scopes.matchAll(/"(\w+)"/g), (match) => match[1])).toEqual(["same_item", "same_file"]);
+    const other: Pick<BundleClaim, "relation" | "scope"> = { relation: "mentions", scope: "same_crate" };
+    expect([other.relation, other.scope]).toEqual(["mentions", "same_crate"]);
   });
 });
 

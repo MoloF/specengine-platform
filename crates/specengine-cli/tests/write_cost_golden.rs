@@ -467,8 +467,16 @@ fn every_corpus_under_a_memo_of_the_whole_budget() {
 
 /// The corpora added after 0.47.0, named here on purpose: they have no
 /// golden (docs/features/reference-promotion.md's `promote-mini` declares
-/// `[[references.homes]]`, which 0.47.0 cannot read).
-const AFTER_0_47_0: [&str; 1] = ["promote-mini"];
+/// `[[references.homes]]`, which 0.47.0 cannot read;
+/// docs/features/marker-position.md's `marker-position` and
+/// docs/features/bundle-claims.md's `code-claims` came after it, and
+/// docs/features/symbols-file-claims.md's `file-claims` after them).
+const AFTER_0_47_0: [&str; 4] = [
+    "code-claims",
+    "file-claims",
+    "marker-position",
+    "promote-mini",
+];
 
 /// The list of corpora is the disk's: a corpus added after 0.47.0 has no
 /// golden and must be named here on purpose.

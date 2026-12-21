@@ -471,10 +471,11 @@ fn ac18_a_non_rust_corpus_gets_no_stack_word() {
         if budget == "10000" {
             for (layer, items) in all_layers(&json) {
                 // docs/features/department-practices.md: layer 10 stays
-                // empty without `--discipline`.
+                // empty without `--discipline`; docs/features/bundle-claims.md:
+                // layer 11 without `[code]`.
                 assert_eq!(
                     items.is_empty(),
-                    ["bindings", "tests", "practices"].contains(&layer),
+                    ["bindings", "tests", "practices", "claims"].contains(&layer),
                     "{layer}: {json}"
                 );
             }
@@ -501,6 +502,8 @@ fn ac18_a_non_rust_corpus_gets_no_stack_word() {
     for source in [
         "crates/specengine-core/src/check/bundle.rs",
         "crates/specengine-cli/src/bundle.rs",
+        // docs/features/bundle-claims.md: layer 11's module.
+        "crates/specengine-cli/src/bundle_claims.rs",
     ] {
         for (line, literal) in literals(&read_text(&repository, source)) {
             for word in STACK_WORDS {

@@ -359,6 +359,37 @@
 //!   0.52.3, the tree with plugin.json's version set back 0.52.2's; no
 //!   `SCHEMA_PINS` entry. M: plugin.json left at 0.52.2; another file
 //!   changed.
+//! - bundle-claims (RM-0152, BC7): 0.52.3 -> 0.53.0, MINOR:
+//!   `get_context_bundle` and a card's context return layer 11 `claims`
+//!   and `claims_summary`, a tail entry's `layer` may be `claims`. A `PINS`
+//!   entry 0.53.0, the tree with plugin.json's version and
+//!   [`CLAIMS_EDITS`] (`read-spec`'s step 1 naming the claims, its `refs`
+//!   bullet trimmed) set back 0.52.3's; a `SCHEMA_PINS` entry 0.53.0,
+//!   today's schemas without the slice's keys ([`as_of_0_52_3`]) 0.52.0's
+//!   pin. M: plugin.json left at 0.52.3; another file changed;
+//!   `SCHEMA_PINS` not appended.
+//! - task-claims (RM-0153, TC6, TC8), folded into bundle-claims' 0.53.0
+//!   (both unreleased, one commit): both 0.53.0 entries amended, not
+//!   doubled; [`CLAIMS_EDITS`] gains `implement`'s step 6 (`get_impact`
+//!   with the `task_id`), [`as_of_0_52_3`] takes out `get_impact`'s
+//!   `task_id`, its document's `claims`, `input.task` (its doc set back)
+//!   and `truncated`'s `outside` and `mentions`.
+//! - claims-rules (RM-0155, RU1, RU2; docs/features/claims-rules.md
+//!   "Acceptance criteria"): 0.53.0 -> 0.53.1, PATCH, texts only. A `PINS`
+//!   entry 0.53.1, the tree with plugin.json's version and
+//!   [`CLAIMS_RULES_EDITS`] set back 0.53.0's, every edited file's
+//!   front-matter byte-equal; no `SCHEMA_PINS` entry, the last still
+//!   0.53.0. M: plugin.json left at 0.53.0; another file changed. RU2: each
+//!   rule's phrases in the text that carries it ([`RULES_PRESENT`]). M:
+//!   each phrase deleted in turn, R3's sentence out of the implementer
+//!   among them.
+//! - symbols-file-claims (RM-0162, SF7; docs/features/symbols-file-claims.md
+//!   "Acceptance criteria"): the unreleased 0.53.0 `SCHEMA_PINS` entry
+//!   amended, not doubled (`find_symbols`' `node` and `file` docs, the
+//!   `file` target, the target docs naming it); [`as_of_0_52_3`] sets them
+//!   back ([`symbols_as_of_0_52_3`]), so the chain still hashes 0.52.0's
+//!   pin; `PINS` unchanged, plugin.json 0.53.1. M: `FILE_DOC` changed
+//!   without the amendment.
 //!
 //! The repository is only read.
 
@@ -910,7 +941,156 @@ const PINS: &[(&str, &str)] = &[
         "0.52.3",
         "3258a492c425d82310811cc83dac2514aa10d2dd7daf670293010e2bc328b134",
     ),
+    // bundle-claims (RM-0152, BC7: 0.52.3 -> 0.53.0, MINOR: layer 11 and
+    // `claims_summary` in a bundle): plugin.json's version and
+    // `read-spec`'s step 1 and `refs` bullet ([`CLAIMS_EDITS`]); set back,
+    // the tree hashes as 0.52.3's pin.
+    // task-claims (RM-0153, TC8) amends this unreleased entry, not doubled:
+    // `implement`'s step 6 ([`CLAIMS_EDITS`]' third).
+    (
+        "0.53.0",
+        "6343d929df9c67a8a3f4f003838513dd976fa7acbddf974e39399ad15fd89768",
+    ),
+    // claims-rules (RM-0155, RU1: 0.53.0 -> 0.53.1, PATCH, texts only):
+    // plugin.json's version and the implementer, tester, reviewer and
+    // analyst roles, `implement`, `analyze` and `feature`
+    // ([`CLAIMS_RULES_EDITS`]); set back, the tree hashes as 0.53.0's pin.
+    (
+        "0.53.1",
+        "0124c55fac532f35b3d521bbc687b2e6f7f70b53c0ba6b6ed9f0aca203994454",
+    ),
 ];
+
+/// bundle-claims (RM-0152, BC7): each edit of `read-spec`, `(file, now,
+/// before)`, exactly as written: step 1 names "the other rules their code
+/// claims" and drops "the budget", the `refs` bullet shortened to keep the
+/// 4 096-byte body.
+const CLAIMS_EDITS: [(&str, &str, &str); 3] = [
+    (
+        READ_SPEC,
+        "1. **The bundle first.** Call `get_context_bundle` with the IDs (or root-relative `.md` paths) your task names, in `node_ids`. One answer holds the targets, their open questions, ancestors, criteria, the code bound to them with each binding's `sync`, decisions, neighbours, terms, the tests bound to them or their criteria and the other rules their code claims; what did not fit is named by ID (a binding by its symbol, else its file) with its cost.\n",
+        "1. **The bundle first.** Call `get_context_bundle` with the IDs (or root-relative `.md` paths) your task names, in `node_ids`. One answer holds the targets, their open questions, ancestors, criteria, the code bound to them with each binding's `sync`, decisions, neighbours, terms and the tests bound to them or their criteria; what did not fit the budget is named by ID (a binding by its symbol, else its file) with its cost.\n",
+    ),
+    (
+        READ_SPEC,
+        "   - the markers and mentions naming a node: `refs` with its `id`;\n",
+        "   - what in the code binds a node: `refs` with its `id`, the markers and the mentions naming it;\n",
+    ),
+    // task-claims (RM-0153, TC8): step 6 calls `get_impact` with the
+    // `task_id` and names the rules it lists outside.
+    (
+        IMPLEMENT,
+        "6. **Report the run.** First call `get_impact` once with the `task_id`: it compares the code since approval with the task's context. Run the tests it lists, name its open tasks, and name in the report each rule it lists as `outside` that context. Then call",
+        "6. **Report the run.** First call `get_impact` once with `since` the commit your work started from: run the tests it lists and name its open tasks. Then call",
+    ),
+];
+
+/// claims-rules (RM-0155, RU1, RU2): each edit of the slice, `(file, now,
+/// before)`, exactly as written, in the order they are set back: the
+/// implementer reads the claims with `find_symbols` and the item's `file`
+/// before an edit (R3), gives a marker a revision only on code the task
+/// wrote or brought in line (R1'), writes a marker keyword only to bind
+/// (R7), puts the outside claims in `report_run`'s `summary` and notes that
+/// the relock is the owner's (R6); `implement` the same in short; the
+/// tester names an untested touched rule (R2'); the reviewer calls
+/// `get_impact` with the `task_id`, a claimed rule outside the targets
+/// changed with no record a blocking finding (R5); the analyst and
+/// `analyze` put the claimed rules in `affected_nodes` where the project
+/// binds code (R4); `feature`'s report step names the outside claims; and
+/// the words each text gave up to keep its 4 096-byte body (the review's
+/// second iteration included).
+/// Set back before [`CLAIMS_EDITS`]: `implement`'s step 6 is 0.53.0's again.
+const CLAIMS_RULES_EDITS: [(&str, &str, &str); 16] = [
+    (
+        IMPLEMENTER,
+        "You implement an approved SpecEngine task: its package says what, the project's `CLAUDE.md` says how (its commands to build, check and test, the paths you may change, the conventions to keep); this role names none. Where the project names none, raise `ask_question` with a `working_answer` (the usual command for its stack) and keep working on it; never stop for it.\n",
+        "You implement an approved SpecEngine task: its package says what, the project's `CLAUDE.md` says how. Take from it the commands that build, check and test the code, the paths you may change and the conventions to keep; this role names none of them. Where the project names none, raise `ask_question` with a `working_answer` (the usual command for its stack) and keep working on it; never stop for it.\n",
+    ),
+    (
+        IMPLEMENTER,
+        "1. Read the task with `get_task` and its `task_id`: the goal, targets, criteria, plan and the owner's notes. A package marked stale is no stop: read the current nodes with `get_context_bundle`, say so in your report and keep working. Read each open proposal bound to the task (the package names it) with `get_proposal`, and work on that text until the owner decides.\n2. Work only in the worktree the task is claimed in, on its branch. A task already claimed in this worktree when you start is not yours to claim, report or complete: whoever claimed it reports the run. Only a ready task you were asked to take alone is yours.\n",
+        "1. Read the task with `get_task` and its `task_id`: the goal, targets, criteria, plan and the owner's notes. A package marked stale is no stop: read the current nodes with `get_context_bundle`, say so in your report and keep working. Read each open proposal bound to the task (the package or the spec role's report names it) with `get_proposal`, and work on that text until the owner decides.\n2. Work only in the worktree the task is claimed in, on its branch. A task already in progress and claimed in this worktree when you start is not yours to claim, report or complete: skip those steps of the implement skill; whoever claimed it reports the run. Only a ready task you were asked to take alone is yours to claim, report and complete.\n",
+    ),
+    (
+        IMPLEMENTER,
+        "4. Where the project binds code, before editing an item, call `find_symbols` with its `file`, not `at` alone, and read every rule the markers on it and in its file claim. A claimed rule not among the targets is not yours to change: keep its behaviour or raise the change as a gap.\n5. A gap (the spec silent or ambiguous, the code and the spec at odds): `ask_question` or `report_discrepancy` with the `task_id` and your `working_answer`, and keep working on that answer. A change the spec text needs goes to the spec role, or to `propose_change` where the project routes spec edits through the queue.\n6. Where the project's languages take markers, bind each symbol you implement to its spec node with an `@implements` marker, and code resting on a working answer to its record with an `@assumes` marker, as the project's `CLAUDE.md` shows. A marker gains the revision `get_node` shows only on code this task wrote or brought in line with the node's current text; one you add elsewhere goes without. Write a marker keyword only to bind code; in prose, write the word without its at-sign.\n7. After each substantial change, run the project's checks for what you changed; the work is done only when they pass.\n8. Findings from a review or failed tests: fix the cause, not the symptom, and leave alone what was not flagged. A finding you think wrong: say why in a paragraph; never ignore it silently.\n",
+        "4. Where the project's languages take markers, bind each symbol you implement to its spec node with an `@implements` marker, and code resting on a working answer to its record with an `@assumes` marker, as the project's `CLAUDE.md` shows.\n5. After each substantial change, run the project's checks for what you changed; the work is done only when they pass.\n6. A gap (the spec silent or ambiguous, the code and the spec at odds): `ask_question` or `report_discrepancy` with the `task_id` and your `working_answer`, and keep working on that answer. A change the spec text needs goes to the spec role, or to `propose_change` where the project routes spec edits through the queue.\n7. Findings from a review or failed tests: fix the cause, not the symptom, and leave alone what was not flagged. A finding you think wrong: say why in a paragraph; never ignore it silently.\n",
+    ),
+    (
+        IMPLEMENTER,
+        "A write the task gate refuses: stop, quote the refusal and the step it names, and tell the owner; never work around it through the shell, another worktree or branch, the project's configuration or another file name.\n",
+        "The task gate refuses a write outside an approved, claimed task. Stop, quote the refusal and the step it names, and tell the owner. Never work around it: no write through the shell, no other worktree or branch, no edit of the project's configuration, no other file name for the same change.\n",
+    ),
+    (
+        IMPLEMENTER,
+        "Start with what was implemented. Then the changed files, one line each; the checks you ran and their result; the records you raised, by ID; each claim `get_impact` lists as outside, with what you did about it, for the `summary` of `report_run`; any deliberate departure from the package, with its reason. A run you did not open stays open: say so. Note that, once the work is accepted, relocking the bindings you changed is the owner's, on a terminal.\n",
+        "Start with what was implemented. Then the changed files, one line each; the checks you ran and their result; the records you raised, by ID; any deliberate departure from the package, with its reason. A run you did not open stays open: say so.\n",
+    ),
+    (
+        IMPLEMENT,
+        "Use this to implement a task. The owner's approval is the one control point: where the project turns the task gate on, a write to a controlled path passes only while a task in progress is claimed in that file's worktree, on its branch.\n",
+        "Use this when you are asked to implement a task. The owner's approval is the one control point: where the project turns the task gate on, a write to a controlled path passes only while a task in progress is claimed in that file's worktree, on its branch.\n",
+    ),
+    (
+        IMPLEMENT,
+        "2. **Claim it once.** Before the first edit, call `claim_task` with the `task_id`, your `role` as the project names it and, as `worktree`, the top of the git worktree you edit. A task claimed elsewhere is worked on there, not here.\n3. **Work only there.** Edit only inside that worktree, on its branch; do not switch branches. A subagent editing in another worktree is refused.\n4. **Keep gaps as records.** Before editing an item, call `find_symbols` with its `file`, not `at` alone, and read every rule the markers on it and in its file claim. A claimed rule not among the targets is never changed silently: keep its behaviour or raise the change as below. A question or a discrepancy found while working goes through `ask_question` or `report_discrepancy` with the `task_id`; keep working on your `working_answer` (the ask-owner skill). A change to the spec text goes through `propose_change` where the project routes spec edits through the queue.\n",
+        "2. **Claim it once.** Before the first edit, call `claim_task` with the `task_id`, your `role` as the project names it (its CLAUDE.md or roles) and, as `worktree`, the top of the git worktree you edit. A task claimed elsewhere is worked on there, not here.\n3. **Work only there.** Edit only inside that worktree, on the branch it was claimed on; do not switch branches. A subagent editing in another worktree is refused: keep the edits here.\n4. **Keep gaps as records.** A question or a discrepancy found while working goes through `ask_question` or `report_discrepancy` with the `task_id`; keep working on your `working_answer` (the ask-owner skill). A change to the spec text goes through `propose_change` where the project routes spec edits through the queue.\n",
+    ),
+    (
+        IMPLEMENT,
+        "6. **Report the run.** First call `get_impact` once with the `task_id`: it compares the code since approval with the task's context. Run the tests it lists and name its open tasks. Then call `report_run` with the `task_id`, its `outcome`, a `summary` of what the run did, naming each rule listed as `outside` that context and what you did about it, and the `changed_files`. The task stays in progress after the report, and its writes still pass.\n",
+        "6. **Report the run.** First call `get_impact` once with the `task_id`: it compares the code since approval with the task's context. Run the tests it lists, name its open tasks, and name in the report each rule it lists as `outside` that context. Then call `report_run` with the `task_id`, its `outcome`, a `summary` of what the run did and the `changed_files`. The task stays in progress after the report, and its writes still pass.\n",
+    ),
+    (
+        IMPLEMENT,
+        "A refusal names the path, its zone, the mode and the next step; a \"no verdict\" names why the gate could not decide. Stop and tell the owner: quote the refusal and the step it names. Never work around it: no write through the shell, no other worktree or branch, no edit of the project's config, no other file name.\n",
+        "A refusal names the path, its zone, the mode and the next step; a \"no verdict\" names why the gate could not decide. Stop and tell the owner: quote the refusal and the step it names (claim a ready task in this worktree, or the owner's approval on a terminal). Never work around it: no write through the shell, no other worktree or branch, no edit of the project's config, no other file name for the same change.\n",
+    ),
+    (
+        TESTER,
+        "3. Where the project's languages take markers, bind each test to the criterion it verifies with a `@verifies` marker, as the project's `CLAUDE.md` shows. Write a marker keyword only to bind code; in prose, write the word without its at-sign.\n",
+        "3. Where the project's languages take markers, bind each test to the criterion it verifies with a `@verifies` marker, as the project's `CLAUDE.md` shows.\n",
+    ),
+    (
+        TESTER,
+        "6. Call `get_impact` with the `task_id`: it lists the rules claimed on the code the task changed and the tests that reach them. A rule the change touched that no test reaches: name it in your report. Raise `ask_question` on it only when the change altered that rule's behaviour.\n7. A gap (a criterion that cannot be checked by an action, the code and the spec at odds): `ask_question` or `report_discrepancy` with the `task_id` and your `working_answer`, and keep going on that answer.\n",
+        "6. A gap (a criterion that cannot be checked by an action, the code and the spec at odds): `ask_question` or `report_discrepancy` with the `task_id` and your `working_answer`, and keep going on that answer.\n",
+    ),
+    (
+        TESTER,
+        "Start with the verdict: every criterion covered and green, or not. Then per criterion the test that covers it and its result; the failures with what failed and where; each rule the change touched that no test reaches; the commands you ran; the records you raised, by ID.\n",
+        "Start with the verdict: every criterion covered and green, or not. Then per criterion the test that covers it and its result; the failures with what failed and where; the commands you ran; the records you raised, by ID.\n",
+    ),
+    (
+        REVIEWER,
+        "4. Call `get_impact` with the `task_id` and check the diff against every rule the changed code claims, those it lists as outside first. A claimed rule not among the task's targets whose behaviour changed with no question, discrepancy or proposal on record is a blocking finding.\n5. Check the change against the project's rules, from its `CLAUDE.md` and the documents it points to; run the checks it names for a reviewer, read-only.\n6. Look for what the spec's process forbids: a spec file written outside an approved proposal (the spec lives under the roots in `[paths]` of its `specengine.toml`); the lock (spec.lock) written anywhere but on the owner's terminal; a gap between the spec and the code smoothed over instead of shown.\n7. Where the code and the spec disagree and the package does not settle it, raise `report_discrepancy` with the `task_id` and your `working_answer`; a question the spec leaves open, `ask_question`. Keep reviewing.\n",
+        "4. Check the change against the project's rules, from its `CLAUDE.md` and the documents it points to; run the checks it names for a reviewer, read-only.\n5. Look for what the spec's process forbids: a spec file written outside an approved proposal (the spec lives under the roots in `[paths]` of its `specengine.toml`); the lock (spec.lock) written anywhere but on the owner's terminal; a gap between the spec and the code smoothed over instead of shown.\n6. Where the code and the spec disagree and the package does not settle it, raise `report_discrepancy` with the `task_id` and your `working_answer`; a question the spec leaves open, `ask_question`. Keep reviewing.\n",
+    ),
+    (
+        ANALYST,
+        "5. Name the files and items the work will change. Where the project binds code, call `find_symbols` with each file as its `file` and put every rule its markers claim, beyond the targets, in `affected_nodes`.\n6. Submit the plan with `submit_plan`: those files and items and what changes in them, in what order, which stages it needs (spec, implementation, tests), criteria each checkable by an action (for a regression, the change that must turn it red), and in `affected_nodes` the other nodes the work touches, those claimed rules among them. A new plan replaces the last one.\n7. Report the plan in brief, the records you raised by their IDs and the assumptions you made, then stop. The owner reads the plan and approves the task on a terminal, or sends notes back; a task returned with notes is read again with `get_task` and planned again.\n",
+        "5. Submit the plan with `submit_plan`: what changes where and in what order, which stages it needs (spec, implementation, tests), criteria each checkable by an action (for a regression, the change that must turn it red), and the other nodes the work touches. A new plan replaces the last one.\n6. Report the plan in brief, the records you raised by their IDs and the assumptions you made, then stop. The owner reads the plan and approves the task on a terminal, or sends notes back; a task returned with notes is read again with `get_task` and planned again.\n",
+    ),
+    (
+        ANALYZE,
+        "4. **Submit the plan.** Call `submit_plan` with the `task_id`, `plan_md` (Markdown: the files and items it changes and what changes in them, in what order, and how it is checked), `criteria` (references or short texts) and `affected_nodes` (the other spec nodes the work touches). Before you submit, where the project binds code, call `find_symbols` with each file the plan names as its `file`, and put every rule the markers there claim, beyond the targets, in `affected_nodes`. A new plan replaces the last one. A plan is taken only before the owner approves the task.\n",
+        "4. **Submit the plan.** Call `submit_plan` with the `task_id`, `plan_md` (Markdown: what changes where, in what order, and how it is checked), `criteria` (references or short texts) and `affected_nodes` (the other spec nodes the work touches). A new plan replaces the last one. A plan is taken only before the owner approves the task.\n",
+    ),
+    (
+        FEATURE_SKILL,
+        "5. Call `report_run` with the `task_id`, its outcome, a summary with the implementation role's outside claims and the changed files; then `complete_task`, last.\n",
+        "5. Call `report_run` with the `task_id`, its outcome, a summary and the changed files; then `complete_task`, last.\n",
+    ),
+];
+
+/// The implementer role's file.
+const IMPLEMENTER: &str = "specengine/agents/implementer.md";
+
+/// The reviewer role's file.
+const REVIEWER: &str = "specengine/agents/reviewer.md";
+
+/// The analyst role's file.
+const ANALYST: &str = "specengine/agents/analyst.md";
 
 /// reference-promotion (RM-0138, PR20): each edit of `propose-spec-change`,
 /// `(file, now, before)`, exactly as written: the "Promoting a reference"
@@ -1584,6 +1764,21 @@ const SCHEMA_PINS: &[(&str, &str)] = &[
     (
         "0.52.0",
         "947da44cc0458b3aea09b18ca9e44bb89fc45e4472166b885efeabb5850e3edb",
+    ),
+    // bundle-claims (RM-0152, BC7): layer 11 `claims` and `claims_summary`
+    // (with `also_placed` since its iteration 2: this unreleased entry
+    // amended, not doubled) in a bundle (`get_context_bundle`'s, a card
+    // context's), `claims` in a tail entry's `layer` ([`as_of_0_52_3`] takes
+    // them out: 0.52.0's pin; 0.52.1 to 0.52.3 changed no schema).
+    // task-claims (RM-0153, TC6) amends this unreleased entry, not
+    // doubled: `get_impact`'s `task_id`, its document's `claims`,
+    // `input.task` and `truncated`'s `outside` and `mentions`.
+    // symbols-file-claims (RM-0162, SF7) amends it too: `find_symbols`'
+    // `node` and `file` docs, the `file` target and the target docs naming
+    // it ([`SYMBOLS_FILE_CLAIMS_DOCS`]).
+    (
+        "0.53.0",
+        "6c6d4eaad19a9bb4dfc847648920d77d5dea82af6b4c8bf886974aee22cba1f2",
     ),
 ];
 
@@ -2684,7 +2879,10 @@ fn ac05_each_skill_file_has_data_s_front_matter_and_budgets() {
 /// description unchanged), 0.52.0 since reference-promotion (RM-0138:
 /// `propose-spec-change`'s promotion section), 0.52.1 since its image patch,
 /// 0.52.2 since the CLI's release binaries and 0.52.3 since the UI slices'
-/// release (RM-0148 to RM-0150) (no skill text changed).
+/// release (RM-0148 to RM-0150) (no skill text changed), 0.53.0 since
+/// bundle-claims (RM-0152: `read-spec`'s claims sentence, its description
+/// unchanged), 0.53.1 since claims-rules (RM-0155: `implement`, `analyze`
+/// and `feature` bodies, their descriptions unchanged).
 /// M: a 34-byte description.
 #[test]
 fn flow_authoring_ac05_seven_skills_within_their_budgets() {
@@ -2707,7 +2905,7 @@ fn flow_authoring_ac05_seven_skills_within_their_budgets() {
     );
     assert_eq!(
         json_at(&tree, PLUGIN_JSON).unwrap()["version"],
-        json!("0.52.3")
+        json!("0.53.1")
     );
     assert_eq!(ac05_problems(&tree), Vec::<String>::new());
     let description = |tree: &Tree| {
@@ -2860,11 +3058,80 @@ fn ac10_the_content_and_version_are_the_last_pin() {
         "not the last pin's",
         "agents/x.md",
     );
+    // claims-rules (RM-0155, RU1: 0.53.0 -> 0.53.1, PATCH, texts only):
+    // plugin.json's version and [`CLAIMS_RULES_EDITS`]; all set back, the
+    // tree is 0.53.0's pinned content, every other skill and role
+    // byte-equal. M: plugin.json left at 0.53.0; another file changed.
+    assert_eq!(PINS.last().map(|(version, _)| *version), Some("0.53.1"));
+    assert_eq!(
+        json_at(&tree, PLUGIN_JSON).unwrap()["version"],
+        json!("0.53.1"),
+        "plugin.json's version"
+    );
+    let mut at_0_53_0 = edited(
+        &tree,
+        PLUGIN_JSON,
+        "\"version\": \"0.53.1\"",
+        "\"version\": \"0.53.0\"",
+    );
+    for (file, now, before) in CLAIMS_RULES_EDITS {
+        at_0_53_0 = edited(&at_0_53_0, file, now, before);
+    }
+    assert_eq!(
+        content_hash(&at_0_53_0),
+        PINS[PINS.len() - 2].1,
+        "0.53.1 changes plugin.json's version, four roles, implement, analyze and feature only"
+    );
+    let unbumped = edited(
+        &tree,
+        PLUGIN_JSON,
+        "\"version\": \"0.53.1\"",
+        "\"version\": \"0.53.0\"",
+    );
+    assert_names(
+        &ac10_problems(&unbumped, PINS),
+        "is not plugin.json's",
+        "plugin.json left at 0.53.0",
+    );
+    let tree = at_0_53_0;
+    let pins_0_53_0 = &PINS[..PINS.len() - 1];
+    // bundle-claims (RM-0152, BC7: 0.52.3 -> 0.53.0, MINOR): plugin.json's
+    // version and [`CLAIMS_EDITS`]; all set back, the tree is 0.52.3's
+    // pinned content, every other skill and role byte-equal. M: plugin.json
+    // left at 0.52.3; another file changed.
+    assert_eq!(
+        pins_0_53_0.last().map(|(version, _)| *version),
+        Some("0.53.0")
+    );
+    assert_eq!(
+        json_at(&tree, PLUGIN_JSON).unwrap()["version"],
+        json!("0.53.0"),
+        "plugin.json's version"
+    );
+    let mut at_0_52_3 = edited(
+        &tree,
+        PLUGIN_JSON,
+        "\"version\": \"0.53.0\"",
+        "\"version\": \"0.52.3\"",
+    );
+    for (file, now, before) in CLAIMS_EDITS {
+        at_0_52_3 = edited(&at_0_52_3, file, now, before);
+    }
+    assert_eq!(
+        content_hash(&at_0_52_3),
+        pins_0_53_0[pins_0_53_0.len() - 2].1,
+        "0.53.0 changes plugin.json's version, read-spec and implement only"
+    );
+    let tree = at_0_52_3;
+    let pins_0_52_3 = &pins_0_53_0[..pins_0_53_0.len() - 1];
     // the UI slices' release (RM-0148, RM-0149, RM-0150; 0.52.2 -> 0.52.3,
     // PATCH): plugin.json's version alone; set back, the tree is 0.52.2's
     // pinned content, every skill and role byte-equal. M: plugin.json left
     // at 0.52.2; another file changed.
-    assert_eq!(PINS.last().map(|(version, _)| *version), Some("0.52.3"));
+    assert_eq!(
+        pins_0_52_3.last().map(|(version, _)| *version),
+        Some("0.52.3")
+    );
     assert_eq!(
         json_at(&tree, PLUGIN_JSON).unwrap()["version"],
         json!("0.52.3"),
@@ -2878,11 +3145,11 @@ fn ac10_the_content_and_version_are_the_last_pin() {
     );
     assert_eq!(
         content_hash(&at_0_52_2),
-        PINS[PINS.len() - 2].1,
+        pins_0_52_3[pins_0_52_3.len() - 2].1,
         "0.52.3 changes plugin.json's version only"
     );
     let tree = at_0_52_2;
-    let pins_0_52_2 = &PINS[..PINS.len() - 1];
+    let pins_0_52_2 = &pins_0_52_3[..pins_0_52_3.len() - 1];
     // the CLI's release binaries (0.52.1 -> 0.52.2, PATCH): plugin.json's
     // version alone; set back, the tree is 0.52.1's pinned content, every
     // skill and role byte-equal. M: plugin.json left at 0.52.1; another
@@ -4875,6 +5142,196 @@ fn as_of_0_49_3(schemas: &mut Value) {
     );
 }
 
+/// The impact document's `input` doc before task-claims (RM-0153).
+const IMPACT_INPUT_DOC_0_52_3: &str = "The input as given: one of `ref`, `symbol` and `since`.";
+
+/// symbols-file-claims (RM-0162, SF7): each `find_symbols` doc the slice
+/// edits, `(now, 0.52.3's)`, as the schema carries it (a doc comment's
+/// lines joined by `\n`): the `node` and `file` input docs, the target's
+/// `qpath`, `roles` and `c_state` docs.
+const SYMBOLS_FILE_CLAIMS_DOCS: [(&str, &str); 5] = [
+    (
+        "A REF, any form get_node takes: the items, modules and data paths its markers bind, \
+         then markers bound to nothing.",
+        "A REF, any form get_node takes: the items its markers bind.",
+    ),
+    (
+        "A root-relative code file the walk reads: its marked module, items in source order, \
+         marked data paths, then markers bound to nothing.",
+        "A root-relative code file the walk reads: its items in source order.",
+    ),
+    (
+        "An item's or a module's qpath; a data path as `<path>#<field path>`;\na file target's \
+         path.",
+        "An item's or a module's qpath; a data path as `<path>#<field path>`.",
+    ),
+    (
+        "The role rows shown on an item, by layer, word, path, line; an\nempty list on a module, \
+         a data path or a file target; `null` when\nthe project's code table lists no frameworks.",
+        "The role rows shown on an item, by layer, word, path, line; an\nempty list on a module \
+         or a data path; `null` when the project's\ncode table lists no frameworks.",
+    ),
+    (
+        "An item's state in the stored advisory snapshot; `null` without\none and on a module, a \
+         data path or a file target.",
+        "An item's state in the stored advisory snapshot; `null` without\none and on a module or \
+         a data path.",
+    ),
+];
+
+/// symbols-file-claims (RM-0162, SF7): `find_symbols`' schemas as 0.52.3
+/// listed them: each of [`SYMBOLS_FILE_CLAIMS_DOCS`] set back, met at
+/// least once, and `file` out of the target enum (the one holding `item`,
+/// `module`, `ron` and `file`). The changes found, by name.
+fn symbols_as_of_0_52_3(schema: &mut Value) -> Vec<&'static str> {
+    fn walk(value: &mut Value, docs: &mut [usize; 5], targets: &mut usize) {
+        match value {
+            Value::Object(object) => {
+                if let Some(Value::String(text)) = object.get_mut("description") {
+                    for (at, (now, before)) in SYMBOLS_FILE_CLAIMS_DOCS.iter().enumerate() {
+                        if text.as_str() == *now {
+                            *text = (*before).to_owned();
+                            docs[at] += 1;
+                        }
+                    }
+                }
+                if let Some(Value::Array(names)) = object.get_mut("enum") {
+                    let words: BTreeSet<&str> = names.iter().filter_map(Value::as_str).collect();
+                    if words == BTreeSet::from(["file", "item", "module", "ron"]) {
+                        names.retain(|name| name != "file");
+                        *targets += 1;
+                    }
+                }
+                for (_, inner) in object.iter_mut() {
+                    walk(inner, docs, targets);
+                }
+            }
+            Value::Array(items) => {
+                for inner in items {
+                    walk(inner, docs, targets);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut docs = [0usize; 5];
+    let mut targets = 0;
+    walk(schema, &mut docs, &mut targets);
+    for (at, count) in docs.iter().enumerate() {
+        assert!(
+            *count >= 1,
+            "find_symbols holds the slice's doc {:?}",
+            SYMBOLS_FILE_CLAIMS_DOCS[at].0
+        );
+    }
+    assert_eq!(targets, 1, "find_symbols' one target enum holds `file`");
+    vec![
+        "symbols node doc",
+        "symbols file doc",
+        "symbols qpath doc",
+        "symbols roles doc",
+        "symbols c_state doc",
+        "symbols file target",
+    ]
+}
+
+/// bundle-claims (RM-0152, BC7): `schemas` as 0.52.3 listed them (0.52.0's
+/// pin): no layer 11 (`claims` beside `targets`, `tests` and `practices`),
+/// no `claims_summary` beside a bundle's `layers` and `more`, `claims` out
+/// of any `layer` enum (a tail entry's), and the shapes only those named
+/// gone from `$defs`. Each change counted on its tool: a bundle is
+/// `get_context_bundle`'s and a card context's (`get_card`). task-claims
+/// (RM-0153, folded into the same 0.53.0): no `task_id` in `get_impact`'s
+/// input, no `claims` in its document, no `task` in its `input` (whose doc
+/// is [`IMPACT_INPUT_DOC_0_52_3`] again), no `outside` or `mentions` in its
+/// `truncated`. symbols-file-claims (RM-0162, folded into 0.53.0 too):
+/// `find_symbols` as [`symbols_as_of_0_52_3`] sets it back.
+fn as_of_0_52_3(schemas: &mut Value) {
+    fn strip(value: &mut Value, found: &mut Vec<&'static str>) {
+        let has = |value: &Value, keys: &[&str]| {
+            value
+                .get("properties")
+                .and_then(Value::as_object)
+                .is_some_and(|properties| keys.iter().all(|key| properties.contains_key(*key)))
+        };
+        if has(value, &["targets", "tests", "practices", "claims"]) {
+            assert!(without_property(value, "claims"));
+            found.push("layers");
+        }
+        if has(value, &["layers", "more", "claims_summary"]) {
+            assert!(without_property(value, "claims_summary"));
+            found.push("summary");
+        }
+        // task-claims (RM-0153, TC6): the impact document's keys.
+        if has(value, &["truncated", "code", "claims"]) {
+            assert!(without_property(value, "claims"));
+            found.push("impact claims");
+        }
+        if has(value, &["ref", "symbol", "since", "task"]) {
+            assert!(without_property(value, "task"));
+            value["description"] = json!(IMPACT_INPUT_DOC_0_52_3);
+            found.push("impact input");
+        }
+        if has(value, &["seeds", "delta", "outside", "mentions"]) {
+            assert!(without_property(value, "outside"));
+            assert!(without_property(value, "mentions"));
+            found.push("impact truncated");
+        }
+        if let Some(Value::Array(names)) = value.get_mut("enum")
+            && names.iter().any(|name| name == "claims")
+            && names.iter().any(|name| name == "targets")
+        {
+            names.retain(|name| name != "claims");
+            found.push("layer enum");
+        }
+        match value {
+            Value::Object(object) => {
+                for (_, inner) in object.iter_mut() {
+                    strip(inner, found);
+                }
+            }
+            Value::Array(items) => {
+                for inner in items {
+                    strip(inner, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let tools = schemas.as_object_mut().expect("the schemas by tool");
+    let mut by_tool: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
+    for (name, schema) in tools.iter_mut() {
+        let mut found = Vec::new();
+        strip(&mut schema["outputSchema"], &mut found);
+        // task-claims (RM-0153, TC6): `get_impact`'s `task_id`.
+        if name == "get_impact" {
+            assert!(
+                without_property(&mut schema["inputSchema"], "task_id"),
+                "get_impact takes task_id"
+            );
+            found.push("impact task_id");
+        }
+        // symbols-file-claims (RM-0162, SF7): `find_symbols`' docs and its
+        // `file` target.
+        if name == "find_symbols" {
+            found.extend(symbols_as_of_0_52_3(schema));
+        }
+        if !found.is_empty() {
+            without_unreferenced_defs(&mut schema["outputSchema"]);
+            by_tool.insert(name.clone(), found);
+        }
+    }
+    eprintln!("bundle-claims' and task-claims' schema changes: {by_tool:#?}");
+    for name in ["get_context_bundle", "get_card", "find_symbols"] {
+        assert!(by_tool.contains_key(name), "{name} changed: {by_tool:?}");
+    }
+    assert_eq!(
+        by_tool.get("get_impact").map(Vec::len),
+        Some(4),
+        "task-claims changed get_impact's input, claims, input.task and truncated: {by_tool:?}"
+    );
+}
+
 /// work-references (RM-0137, RF24): `schemas` as 0.50.0 listed them: no
 /// `list_references`, `get_reference` or `add_reference`; no `references`
 /// in a card's context (one holds `parent`, `bundle` and `comments`) nor in
@@ -6016,7 +6473,28 @@ fn tool_schemas_follow_the_plugin_version() {
     assert_eq!(SCHEMA_PINS[40].0, "0.50.0", "an entry for 0.50.0");
     assert_eq!(SCHEMA_PINS[41].0, "0.51.0", "an entry for 0.51.0");
     assert_eq!(SCHEMA_PINS[42].0, "0.52.0", "an entry for 0.52.0");
-    assert_eq!(SCHEMA_PINS.len(), 43, "0.52.0 the last entry");
+    assert_eq!(SCHEMA_PINS[43].0, "0.53.0", "an entry for 0.53.0");
+    assert_eq!(SCHEMA_PINS.len(), 44, "0.53.0 the last entry");
+    // claims-rules (RM-0155, RU1: 0.53.0 -> 0.53.1, PATCH, texts only): no
+    // schema changed, so no entry; the last stays 0.53.0 under plugin.json's
+    // 0.53.1.
+    assert_eq!(
+        json_at(&committed(), PLUGIN_JSON).unwrap()["version"],
+        json!("0.53.1"),
+        "plugin.json's version above the last SCHEMA_PINS entry"
+    );
+    // bundle-claims (RM-0152, BC7): 0.52.3's schemas (0.52.0's pin) are
+    // today's without layer 11 and `claims_summary`. M: `SCHEMA_PINS` not
+    // appended.
+    let mut at_0_52_3 = schemas.clone();
+    as_of_0_52_3(&mut at_0_52_3);
+    let at_0_52_3_hash = schema_hash(&at_0_52_3);
+    assert_eq!(
+        at_0_52_3_hash, SCHEMA_PINS[42].1,
+        "0.52.3's schemas are today's without bundle-claims' keys"
+    );
+    assert_ne!(at_0_52_3_hash, current, "bundle-claims changed the schemas");
+    let (schemas, current) = (at_0_52_3, at_0_52_3_hash);
     // reference-promotion (RM-0138, PR16, PR20): 0.51.0's schemas are
     // today's without the slice's kind and keys. M: `SCHEMA_PINS` not
     // appended.
@@ -6866,5 +7344,291 @@ fn plugin_gate_ac13_the_hook_is_one_pre_tool_use_command_on_the_wrapper() {
         &ac13_problems(&no_wrapper),
         "hooks/gate.sh: missing",
         "no gate.sh",
+    );
+}
+
+// ------------------------------------------------ claims-rules (RM-0155)
+
+/// The front-matter of a role or skill file, its opening and closing
+/// `---` lines included.
+fn front_matter(bytes: &[u8]) -> &[u8] {
+    let text = std::str::from_utf8(bytes).expect("UTF-8");
+    let rest = text.strip_prefix("---\n").expect("an opening `---` line");
+    let end = rest.find("\n---\n").expect("a closing `---` line");
+    &bytes[..4 + end + 5]
+}
+
+/// docs/features/claims-rules.md RU1: 0.53.1 changes the bodies alone.
+/// Every file [`CLAIMS_RULES_EDITS`] edits keeps its front-matter (the
+/// descriptions unchanged, so their 1 200 B sum is AC-05's as before);
+/// set back, the tree is 0.53.0's pin (in
+/// [`ac10_the_content_and_version_are_the_last_pin`]). M: an edit that
+/// reaches a description is seen.
+#[test]
+fn claims_rules_ru1_descriptions_unchanged() {
+    let tree = committed();
+    let mut at_0_53_0 = tree.clone();
+    for (file, now, before) in CLAIMS_RULES_EDITS {
+        at_0_53_0 = edited(&at_0_53_0, file, now, before);
+    }
+    let files: BTreeSet<&str> = CLAIMS_RULES_EDITS.iter().map(|(f, _, _)| *f).collect();
+    assert_eq!(files.len(), 7, "four roles and three skills: {files:?}");
+    for file in &files {
+        assert_eq!(
+            front_matter(&tree.files[*file]),
+            front_matter(&at_0_53_0.files[*file]),
+            "{file}: front-matter unchanged by 0.53.1"
+        );
+        assert_ne!(
+            tree.files[*file], at_0_53_0.files[*file],
+            "{file}: its body changed"
+        );
+    }
+    for (file, now, _) in CLAIMS_RULES_EDITS {
+        assert!(
+            !now.contains("\ndescription: ") && !now.starts_with("description: "),
+            "{file}: an edit reaches the front-matter"
+        );
+    }
+    // M: the implementer's description edited is a front-matter change.
+    let text = String::from_utf8(tree.files[IMPLEMENTER].clone()).unwrap();
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("description: "))
+        .expect("a description line");
+    let mutated = edited(&tree, IMPLEMENTER, line, &format!("{line} More."));
+    assert_ne!(
+        front_matter(&mutated.files[IMPLEMENTER]),
+        front_matter(&tree.files[IMPLEMENTER]),
+        "the mutation is seen"
+    );
+}
+
+/// docs/features/claims-rules.md RU2 (and "Data", the proposed wording as
+/// the rust-developer fitted it): `(file, rule, phrases)`, each phrase
+/// verbatim in that file. R3 (read the claims with `find_symbols` before an
+/// edit) and the outside claims in `report_run`'s `summary` in the
+/// implementer and `implement`; R1', R6 and R7 in the implementer, R7 also
+/// in the tester; R2' in the tester; R5 (`get_impact` with the `task_id`, a
+/// blocking finding) in the reviewer; R4 (`affected_nodes` for claimed
+/// rules) in the analyst and `analyze`; the outside claims in `feature`'s
+/// report step.
+const RULES_PRESENT: &[(&str, &str, &[&str])] = &[
+    (
+        IMPLEMENTER,
+        "R3",
+        &[
+            "Where the project binds code, before editing an item, call `find_symbols` with its `file`, not `at` alone, and read every rule the markers on it and in its file claim.",
+            "A claimed rule not among the targets is not yours to change: keep its behaviour or raise the change as a gap.",
+        ],
+    ),
+    (
+        IMPLEMENTER,
+        "outside claims in report_run's summary",
+        &[
+            "each claim `get_impact` lists as outside, with what you did about it, for the `summary` of `report_run`",
+        ],
+    ),
+    (
+        IMPLEMENTER,
+        "R1'",
+        &[
+            "A marker gains the revision `get_node` shows only on code this task wrote or brought in line with the node's current text; one you add elsewhere goes without.",
+        ],
+    ),
+    (
+        IMPLEMENTER,
+        "R7",
+        &[
+            "Write a marker keyword only to bind code; in prose, write the word without its at-sign.",
+        ],
+    ),
+    (
+        IMPLEMENTER,
+        "R6",
+        &[
+            "Note that, once the work is accepted, relocking the bindings you changed is the owner's, on a terminal.",
+        ],
+    ),
+    (
+        IMPLEMENT,
+        "R3",
+        &[
+            "Before editing an item, call `find_symbols` with its `file`, not `at` alone, and read every rule the markers on it and in its file claim.",
+            "A claimed rule not among the targets is never changed silently",
+        ],
+    ),
+    (
+        IMPLEMENT,
+        "outside claims in report_run's summary",
+        &[
+            "Then call `report_run` with the `task_id`, its `outcome`, a `summary` of what the run did, naming each rule listed as `outside` that context and what you did about it,",
+        ],
+    ),
+    (
+        TESTER,
+        "R2'",
+        &[
+            "Call `get_impact` with the `task_id`: it lists the rules claimed on the code the task changed and the tests that reach them.",
+            "A rule the change touched that no test reaches: name it in your report.",
+            "Raise `ask_question` on it only when the change altered that rule's behaviour.",
+            "each rule the change touched that no test reaches;",
+        ],
+    ),
+    (
+        TESTER,
+        "R7",
+        &[
+            "Write a marker keyword only to bind code; in prose, write the word without its at-sign.",
+        ],
+    ),
+    (
+        REVIEWER,
+        "R5",
+        &[
+            "Call `get_impact` with the `task_id` and check the diff against every rule the changed code claims, those it lists as outside first.",
+            "A claimed rule not among the task's targets whose behaviour changed with no question, discrepancy or proposal on record is a blocking finding.",
+        ],
+    ),
+    (
+        ANALYST,
+        "R4",
+        &[
+            "Name the files and items the work will change.",
+            "Where the project binds code, call `find_symbols` with each file as its `file` and put every rule its markers claim, beyond the targets, in `affected_nodes`.",
+            "those claimed rules among them",
+        ],
+    ),
+    (
+        ANALYZE,
+        "R4",
+        &[
+            "the files and items it changes and what changes in them",
+            "Before you submit, where the project binds code, call `find_symbols` with each file the plan names as its `file`, and put every rule the markers there claim, beyond the targets, in `affected_nodes`.",
+        ],
+    ),
+    (
+        FEATURE_SKILL,
+        "outside claims in report_run's summary",
+        &["a summary with the implementation role's outside claims"],
+    ),
+];
+
+/// The first line of `file` holding `needle`, by index.
+fn line_of(tree: &Tree, file: &str, needle: &str) -> Option<usize> {
+    std::str::from_utf8(&tree.files[file])
+        .expect("UTF-8")
+        .lines()
+        .position(|line| line.contains(needle))
+}
+
+fn ru2_problems(tree: &Tree) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (file, rule, phrases) in RULES_PRESENT {
+        let Some(bytes) = tree.files.get(*file) else {
+            problems.push(format!("{file}: missing"));
+            continue;
+        };
+        let text = std::str::from_utf8(bytes).expect("UTF-8");
+        for phrase in *phrases {
+            if !text.contains(phrase) {
+                problems.push(format!("{file}: {rule} lacks {phrase:?}"));
+            }
+        }
+    }
+    // Order: the implementer reads the claims before it binds and checks;
+    // the analyst names the claimed rules before `submit_plan`; the
+    // reviewer's impact step after it reads the change.
+    for (file, first, then, what) in [
+        (
+            IMPLEMENTER,
+            "`find_symbols`",
+            "an `@implements` marker",
+            "R3 before binding",
+        ),
+        (
+            IMPLEMENTER,
+            "`find_symbols`",
+            "run the project's checks",
+            "R3 before the checks",
+        ),
+        (
+            ANALYST,
+            "`find_symbols`",
+            "Submit the plan with `submit_plan`",
+            "R4 before the plan",
+        ),
+        (
+            REVIEWER,
+            "Read the change as it is",
+            "Call `get_impact` with the `task_id`",
+            "R5 after reading the change",
+        ),
+        (
+            IMPLEMENT,
+            "Before editing an item, call `find_symbols`",
+            "**Check the bindings.**",
+            "R3 before the binding check",
+        ),
+    ] {
+        match (line_of(tree, file, first), line_of(tree, file, then)) {
+            (Some(a), Some(b)) if a < b => {}
+            _ => problems.push(format!("{file}: order, {what}")),
+        }
+    }
+    problems
+}
+
+/// docs/features/claims-rules.md RU2: every rule's phrases where the spec's
+/// table puts it, in the order of the steps. M: each phrase deleted from its
+/// file in turn names that file and rule (R3's sentence out of the
+/// implementer is the criterion's own); the R3 step moved after the
+/// checks; the analyst's claims step after `submit_plan`.
+#[test]
+fn claims_rules_ru2_the_texts_hold_the_rules() {
+    let tree = committed();
+    assert_eq!(ru2_problems(&tree), Vec::<String>::new());
+    for (file, rule, phrases) in RULES_PRESENT {
+        for phrase in *phrases {
+            let mutated = edited(&tree, file, phrase, "");
+            assert_names(
+                &ru2_problems(&mutated),
+                &format!("{file}: {rule} lacks"),
+                &format!("{phrase:?} deleted"),
+            );
+        }
+    }
+    // M: R3 named after the checks (the implementer's step 4 moved last).
+    let r3 = "4. Where the project binds code, before editing an item, call `find_symbols` with its `file`, not `at` alone, and read every rule the markers on it and in its file claim. A claimed rule not among the targets is not yours to change: keep its behaviour or raise the change as a gap.\n";
+    let moved = edited(&tree, IMPLEMENTER, r3, "");
+    let moved = edited(
+        &moved,
+        IMPLEMENTER,
+        "\n## A refused write",
+        &format!("{r3}\n## A refused write"),
+    );
+    assert_names(
+        &ru2_problems(&moved),
+        "order, R3 before the checks",
+        "R3 moved last",
+    );
+    // M: the analyst's claims step after `submit_plan`.
+    let text = String::from_utf8(tree.files[ANALYST].clone()).unwrap();
+    let step = text
+        .lines()
+        .find(|line| line.starts_with("5. Name the files"))
+        .expect("the analyst's step 5")
+        .to_owned();
+    let swapped = edited(&tree, ANALYST, &format!("{step}\n"), "");
+    let swapped = edited(
+        &swapped,
+        ANALYST,
+        "\n## Never",
+        &format!("{step}\n\n## Never"),
+    );
+    assert_names(
+        &ru2_problems(&swapped),
+        "order, R4 before the plan",
+        "R4 after the plan",
     );
 }

@@ -1,10 +1,10 @@
-import type { BundleForm, BundleLayers, Direction, KnownSyncState, LinkState, ShownLink, SyncState, TreeMark } from "../api/types";
+import type { BundleForm, BundleLayers, ClaimScope, Direction, KnownClaimScope, KnownSyncState, LinkState, ShownLink, SyncState, TreeMark } from "../api/types";
 import { oneLine } from "../health/oneLine";
 import type { Translate } from "../i18n";
 import type { Look } from "../ui/Badge";
 
 // The closed tables the tree and node views label: link states, tree marks, bundle forms, layer
-// keys, directions, a binding row's sync. Known literals get a label from the catalog's `tree` group
+// keys, directions, a binding row's sync, a claim's scope. Known literals get a label from the catalog's `tree` group
 // (and for states and marks a colour role and an icon); any other string is shown raw, never mapped
 // to a known value. Kinds, spec statuses and link types are project or corpus vocabulary: shown as
 // written, never quoted here.
@@ -83,6 +83,8 @@ const LAYERS = [
   "tests",
   // Layer 10, the practices' rules (docs/features/department-practices.md "Acceptance criteria", DP5).
   "practices",
+  // Layer 11, the nodes the code beside the targets claims (docs/features/bundle-claims.md "Acceptance criteria", BC8).
+  "claims",
 ] as const satisfies readonly (keyof BundleLayers)[];
 
 /** The bundle's layers in print order with the CLI's headings, in the catalog's words. */
@@ -93,6 +95,22 @@ export function layerHeadings(t: Translate): readonly (readonly [keyof BundleLay
 /** A tail entry's layer key as its heading; the raw key when unknown. */
 export function layerHeading(key: string, t: Translate): string {
   return (LAYERS as readonly string[]).includes(key) ? t(`tree.layer.${key as (typeof LAYERS)[number]}`) : key;
+}
+
+/** Whether a tail entry's layer holds no tree node: layer 11's one entry is its also line, a count (docs/features/bundle-claims.md "Data"). */
+export function isClaimsLayer(key: string): key is "claims" {
+  return key === "claims";
+}
+
+const CLAIM_SCOPE: Record<KnownClaimScope, "sameItem" | "sameFile"> = { same_item: "sameItem", same_file: "sameFile" };
+
+/** The two claim scopes, as the daemon writes them, nearest first. */
+export const KNOWN_CLAIM_SCOPES = Object.keys(CLAIM_SCOPE) as readonly KnownClaimScope[];
+
+/** Where a claim sits beside the targets' bound items, in words; the raw word (on one line) when unknown. */
+export function claimScopeLabel(scope: ClaimScope, t: Translate): string {
+  const key = lookup(CLAIM_SCOPE, scope);
+  return key === null ? oneLine(scope) : t(`tree.claimScope.${key}`);
 }
 
 /** The layers of code binding rows, not nodes (`docs/features/bundle-bindings.md` "Layers 5 and 9"). */

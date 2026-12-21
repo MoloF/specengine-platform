@@ -406,13 +406,18 @@ fn without_show_keys(args: &[String], bytes: &[u8]) -> Vec<u8> {
 }
 
 /// A `show` text stream with usage-orphans' counts out of each links
-/// summary (docs/features/usage-orphans.md UO6, its test churn), as
-/// `store_reads.rs` compares it; any other command's as it is.
+/// summary (docs/features/usage-orphans.md UO6, its test churn), a `bundle`
+/// text stream as the build before printed it (docs/features/bundle-claims.md
+/// BC5, its test churn), as `store_reads.rs` compares them; any other
+/// command's as it is.
 fn without_usage_text(args: &[String], bytes: &[u8]) -> Vec<u8> {
-    if args.first().map(String::as_str) == Some("show") {
-        common::keys::without_usage_counts(bytes)
-    } else {
-        bytes.to_vec()
+    match args.first().map(String::as_str) {
+        Some("show") => common::keys::without_usage_counts(bytes),
+        Some("bundle") => match std::str::from_utf8(bytes) {
+            Ok(text) => common::claims::text_as_before(text).into_bytes(),
+            Err(_) => bytes.to_vec(),
+        },
+        _ => bytes.to_vec(),
     }
 }
 

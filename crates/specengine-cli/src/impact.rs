@@ -1,8 +1,11 @@
-//! `spec impact REF | --symbol QPATH | --since REV [--depth N]` (canon
-//! `spec-impact`, task specs `impact`, `impact-since`): what a change of a
-//! node, of a code item or of the code since a revision reaches, in one
-//! read — the nodes, their code bindings with their `sync`, the tests bound
-//! to them and this repository's open tasks naming them.
+//! `spec impact REF | --symbol QPATH | --since REV | --task T [--depth N]`
+//! (canon `spec-impact`, task specs `impact`, `impact-since`,
+//! `task-claims`): what a change of a node, of a code item or of the code
+//! since a revision reaches, in one read — the nodes, their code bindings
+//! with their `sync`, the tests bound to them and this repository's open
+//! tasks naming them. `--task T` is `--since` at the task's snapshot
+//! commit, with the claims on the changed items each in the task's context
+//! or outside it ([`crate::task_claims`]).
 //! Nothing it shows changes an exit, a status, a claim or a verdict; it
 //! writes nothing under the project root (the index refreshes in the data
 //! directory, the queue is read as `spec roadmap` reads it).
@@ -47,9 +50,15 @@
 //!   exit, and a queue that does not read is one note.
 //!
 //! ```text
+//! [task <T> | base <7 hex or -> | <status>]
 //! [seed symbol <QPATH>: <n> at <tier>]
 //! [since <7 hex>: <f> files, <c> changed, <a> added, <r> removed]
+//! [claims: <n> on changed items: <i> in context, <o> outside[; …]]
 //! impact: nodes <n>, symbols <s or ->, tests <t or ->, tasks <k>[; code files <f> (.rs <r>, .ron <o>), skipped <s>][; left out: <g> generated, <a> archived]
+//! [outside <id> | <kind or -> | <title or -> | <path>:<line> | <relation> <file>:<line> <symbol> <item_kind>[ | added by this task]]
+//! [  <summary>]
+//! [  no test reaches it | test <row>]
+//! [mention <id> | <file>:<line> | <symbol> <item_kind>]
 //! node <distance> <name> | <kind or -> | <title or -> | <path>:<line>[ | archived]
 //! tested | <state>[ <category>] | <node>
 //! symbol <row>
@@ -61,9 +70,11 @@
 //! <changed|added|removed> | <file>:<line> | <symbol> <item_kind>
 //! [truncated: <parts> not shown; lower --depth N or narrow the REF or --symbol]
 //! [truncated: <parts> not shown; lower --depth N or name a later --since REV]
+//! [truncated: <parts> not shown; lower --depth N]
 //! ```
 //!
-//! The cut: the seed header and the summary always print; then nodes,
+//! The cut: the header lines and the summary always print; then the
+//! outside claims (each with its lines) and the mentions, then nodes,
 //! tested blocks, symbol rows, test rows (each with its lines), tasks, cards, the seed
 //! matches and the delta's items, each whole, while the text stays within
 //! [`crate::OUTPUT_CAP_CHARS`] (the first item whole whatever its size);
@@ -98,6 +109,11 @@ use crate::roadmap::{GitPlace, open_tasks, others_note};
 use crate::search::notes;
 use crate::show::{Target, classify};
 use crate::symbols::maps;
+use crate::task::{not_a_task, written_task};
+use crate::task_claims::{
+    ClaimsInput, ClaimsJson, DeltaClaims, FinishRead, TaskAsk, TaskClaims, claims_line,
+    claims_task_line, delta_claims, finish, mention_line, outside_lines, read_task,
+};
 use crate::tested::tested_line;
 use crate::trace::{CardMarkJson, queue_read, target_norms, target_places};
 use crate::unmapped::{Seeds, reached};
@@ -117,7 +133,8 @@ const CARDS_UNREAD: &str = "cards not shown: the queue cannot be read (spec trac
 /// the full OID, never git's abbreviation (which varies by repository).
 const REVISION_PREFIX: usize = 7;
 
-/// `spec impact` options: exactly one of `reference`, `symbol` and `since`.
+/// `spec impact` options: exactly one of `reference`, `symbol`, `since`
+/// and `task`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImpactRequest {
     /// REF as given: any form `spec show` takes.
@@ -127,6 +144,9 @@ pub struct ImpactRequest {
     /// `--since REV` as given: a revision whose code is compared with the
     /// files on disk.
     pub since: Option<String>,
+    /// `--task T` as given: a task of this repository, its snapshot's commit
+    /// compared as `since`'s (task spec `task-claims`).
+    pub task: Option<String>,
     /// `--depth N`; `None`: unbounded.
     pub depth: Option<i64>,
     /// Git's environment: the rows are judged with it and the tasks'
@@ -143,7 +163,10 @@ pub struct ImpactOutcome {
     pub symbol: Option<String>,
     /// `--since` as given.
     pub since: Option<String>,
-    /// `--since`'s commit, its full OID; `None` otherwise and at exit 1.
+    /// `--task` as given.
+    pub task: Option<String>,
+    /// `--since`'s commit (`--task`'s base), its full OID; `None` otherwise
+    /// and at exit 1.
     pub revision: Option<String>,
     pub reason: Option<String>,
     pub messages: Vec<Message>,
@@ -177,6 +200,9 @@ pub struct ImpactOutcome {
     /// `[code]`, a walk gap, the data directory); `--symbol`'s lookup
     /// walk's, `--since`'s walk on disk, when the rows' read none.
     pub code: Option<CodeCount>,
+    /// `--task`'s claims (task spec `task-claims`); `None` otherwise and at
+    /// exit 1.
+    pub(crate) claims: Option<TaskClaims>,
     /// How many of each list print (text and JSON alike).
     shown: Shown,
 }
@@ -227,6 +253,9 @@ pub struct ImpactCard {
 /// How many of each list print.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Shown {
+    /// `--task`'s outside claims and mentions.
+    outside: usize,
+    mentions: usize,
     seeds: usize,
     nodes: usize,
     tested: usize,
@@ -246,6 +275,7 @@ impl ImpactOutcome {
             reference: request.reference.clone(),
             symbol: request.symbol.clone(),
             since: request.since.clone(),
+            task: request.task.clone(),
             revision: None,
             reason: None,
             messages: Vec::new(),
@@ -260,6 +290,7 @@ impl ImpactOutcome {
             cards: Vec::new(),
             delta: None,
             code: None,
+            claims: None,
             shown: Shown::default(),
         }
     }
@@ -274,7 +305,12 @@ impl ImpactOutcome {
     /// Some list is not printed whole.
     pub fn truncated(&self) -> bool {
         let shown = self.shown;
-        shown.seeds < self.seeds.as_ref().map_or(0, Vec::len)
+        let (outside, mentions) = self.claims.as_ref().map_or((0, 0), |claims| {
+            (claims.outside.len(), claims.mentions.len())
+        });
+        shown.outside < outside
+            || shown.mentions < mentions
+            || shown.seeds < self.seeds.as_ref().map_or(0, Vec::len)
             || shown.nodes < self.nodes.len()
             || shown.tested < self.tested.as_ref().map_or(0, Vec::len)
             || shown.symbols < self.symbols.as_ref().map_or(0, Vec::len)
@@ -309,14 +345,18 @@ enum Asked<'r> {
     Reference(&'r str),
     Symbol(&'r str),
     Since(&'r str),
+    /// `--task`'s ID as Latin (`None`: no task ID, exit 1).
+    Task(&'r str, Option<String>),
 }
 
 /// The one input, read before the index: REF's target, or `--symbol`'s
-/// query or `--since`'s REV with the `[code]` it needs.
+/// query or `--since`'s REV with the `[code]` it needs, or `--task`'s task
+/// with its base and the `[code]` it needs.
 enum Input<'r> {
     Reference(&'r str, Target),
     Symbol(&'r str, CodeConfig),
     Since(&'r str, CodeConfig),
+    Task(TaskAsk, String, CodeConfig),
 }
 
 /// `spec impact`: reads the input, the config and the index, seeds,
@@ -326,13 +366,20 @@ pub fn impact(
     globals: &Globals,
     request: &ImpactRequest,
 ) -> Result<ImpactOutcome, CliError> {
-    let asked = match (&request.reference, &request.symbol, &request.since) {
-        (Some(reference), None, None) => Asked::Reference(reference.trim()),
-        (None, Some(symbol), None) => Asked::Symbol(symbol),
-        (None, None, Some(since)) => Asked::Since(since),
+    let asked = match (
+        &request.reference,
+        &request.symbol,
+        &request.since,
+        &request.task,
+    ) {
+        (Some(reference), None, None, None) => Asked::Reference(reference.trim()),
+        (None, Some(symbol), None, None) => Asked::Symbol(symbol),
+        (None, None, Some(since), None) => Asked::Since(since),
+        // A look-alike task ID: exit 2 naming its Latin form, before any read.
+        (None, None, None, Some(task)) => Asked::Task(task, written_task(task)?),
         _ => {
             return Err(CliError::spec(
-                "impact takes exactly one of REF, --symbol and --since",
+                "impact takes exactly one of REF, --symbol, --since and --task",
             ));
         }
     };
@@ -360,6 +407,36 @@ pub fn impact(
         },
         Asked::Symbol(query) => Input::Symbol(query, code_config(&project, &text)?),
         Asked::Since(rev) => Input::Since(rev, code_config(&project, &text)?),
+        // The task read as `spec task show` reads it; before approval, a
+        // note and nothing compared (exit 0).
+        Asked::Task(written, id) => {
+            let Some(id) = id else {
+                return Ok(outcome.not_found(&not_a_task(written), messages));
+            };
+            let task = match read_task(env, &project, &slug, &request.git, &id)? {
+                Ok(task) => task,
+                Err(reason) => return Ok(outcome.not_found(&reason, messages)),
+            };
+            let Some(base) = task.base.clone() else {
+                messages.push(Message::Note(format!(
+                    "task {} has no snapshot: compare after approval",
+                    task.id
+                )));
+                outcome.claims = Some(TaskClaims::unapproved(&task));
+                outcome.messages = messages;
+                outcome.shown = plan(&outcome);
+                return Ok(outcome);
+            };
+            // A stored base is checked as `--since`'s REV is, before git.
+            if refused_revision(&base) {
+                return Err(CliError::spec(format!(
+                    "--since `{}` is refused: a revision never starts with `-` or holds a \
+                     control character",
+                    shown_revision(&base)
+                )));
+            }
+            Input::Task(task, base, code_config(&project, &text)?)
+        }
     };
 
     // One handle for the spec index and the code index (as `spec bundle`),
@@ -367,6 +444,8 @@ pub fn impact(
     let mut open = open_index(env, &project)?;
     let read = indexed_in(&mut open.index, &project, &mut messages, true)?;
     let graph = SpecGraph::new(&read, scheme, &project.config.paths);
+    // `--task`'s claims on the delta, before the radius reads the rows.
+    let mut delta: Option<DeltaClaims> = None;
     let starts = match &input {
         Input::Reference(written, target) => {
             let starts = match locate(&graph, target, written)? {
@@ -404,10 +483,30 @@ pub fn impact(
                 input: &read,
                 graph: &graph,
             };
-            match since_starts(&seeded, rev, &mut outcome, &mut messages)? {
-                Some(starts) => starts,
+            match since_starts(&seeded, rev, None, &mut outcome, &mut messages)? {
+                Some(read) => read.starts,
                 None => {
                     let reason = format!("--since `{}` is not a commit", shown_revision(rev));
+                    return Ok(outcome.not_found(&reason, messages));
+                }
+            }
+        }
+        Input::Task(task, base, code) => {
+            let seeded = SinceSeeds {
+                project: &project,
+                code,
+                git: &request.git,
+                input: &read,
+                graph: &graph,
+            };
+            match since_starts(&seeded, base, Some(task), &mut outcome, &mut messages)? {
+                Some(read) => {
+                    delta = read.claims;
+                    read.starts
+                }
+                // `--since <base>`'s reason, naming the base.
+                None => {
+                    let reason = format!("--since `{}` is not a commit", shown_revision(base));
                     return Ok(outcome.not_found(&reason, messages));
                 }
             }
@@ -423,13 +522,27 @@ pub fn impact(
         input: &read,
         graph: &graph,
     };
-    radius(
+    let test_nodes = radius(
         &context,
         &mut open.index,
         &starts,
         &mut outcome,
         &mut messages,
     );
+    if let (Input::Task(task, base, _), Some(claims)) = (&input, delta) {
+        // The task's bundle reads the index on a handle of its own.
+        drop(open);
+        let finished = FinishRead {
+            env,
+            globals,
+            text: &text,
+            git: &request.git,
+            graph: &graph,
+            tests: outcome.tests.as_deref(),
+            test_nodes: &test_nodes,
+        };
+        outcome.claims = Some(finish(&finished, task, base, claims, &mut messages));
+    }
     outcome.messages = messages;
     outcome.shown = plan(&outcome);
     Ok(outcome)
@@ -592,13 +705,15 @@ struct SinceSeeds<'a> {
 /// --batch`; a blob missing or a Rust file without a tree: exit 2), the
 /// session's end (failing: exit 2); the delta into `outcome.delta`, the
 /// commit into `outcome.revision`, the walk's count into `outcome.code`;
-/// the nodes the delta reaches, by (path, position).
+/// the nodes the delta reaches, by (path, position), and `task`'s claims
+/// on the delta (task spec `task-claims`) over both trees.
 fn since_starts(
     seeded: &SinceSeeds<'_>,
     rev: &str,
+    task: Option<&TaskAsk>,
     outcome: &mut ImpactOutcome,
     messages: &mut Vec<Message>,
-) -> Result<Option<Vec<NodeAt>>, CliError> {
+) -> Result<Option<SinceStarts>, CliError> {
     let project = seeded.project;
     let mut git =
         VerifyGit::open(&project.root, seeded.git).map_err(|cause| cannot(&cause.message))?;
@@ -619,6 +734,17 @@ fn since_starts(
     let scheme = &project.config.scheme;
     let mut corpus = Corpus::new(seeded.input, scheme, &project.config.paths);
     let keys = compared.seeds(base, &walk, &mut corpus);
+    let claims = task.map(|task| {
+        let input = ClaimsInput {
+            task,
+            compared: &compared,
+            old: base,
+            new: &walk,
+            graph: seeded.graph,
+            scheme,
+        };
+        delta_claims(&input, &mut corpus)
+    });
     outcome.revision = Some(revision);
     outcome.delta = Some(compared.delta);
     let (rs, ron) = (walk.rust.len(), walk.ron.len());
@@ -640,7 +766,14 @@ fn since_starts(
         .collect();
     starts.sort_unstable();
     starts.dedup();
-    Ok(Some(starts))
+    Ok(Some(SinceStarts { starts, claims }))
+}
+
+/// `--since`'s seeds by (path, position), and `--task`'s claims on the
+/// delta.
+struct SinceStarts {
+    starts: Vec<NodeAt>,
+    claims: Option<DeltaClaims>,
 }
 
 /// What `--since` read in its git session.
@@ -697,14 +830,16 @@ struct RadiusRead<'a> {
 }
 
 /// The walk from `starts`, the reached set's rows and tasks into
-/// `outcome`, their notes into `messages`.
+/// `outcome`, their notes into `messages`; each `verifies` row's set nodes,
+/// in step with `outcome.tests` (`--task`'s outside claims read their
+/// tests by them).
 fn radius(
     read: &RadiusRead<'_>,
     index: &mut SqliteIndex,
     starts: &[NodeAt],
     outcome: &mut ImpactOutcome,
     messages: &mut Vec<Message>,
-) {
+) -> Vec<BTreeSet<NodeKey>> {
     let project = read.project;
     let scheme = &project.config.scheme;
     let graph = read.graph;
@@ -786,7 +921,7 @@ fn radius(
     // Rows: one judge over the reached set; without `[code]` none, no
     // note, the code index untouched.
     if matches!(CodeConfig::from_toml(read.text), Ok(None)) {
-        return;
+        return Vec::new();
     }
     let rows = set_bindings(project, read.text, read.git, index, read.input, &keys);
     messages.extend(rows.note.map(Message::Note));
@@ -798,21 +933,24 @@ fn radius(
     if rows.code.is_some() {
         outcome.code = rows.code;
     }
-    if let Some(rows) = rows.rows {
-        let (tests, symbols): (Vec<SetRow>, Vec<SetRow>) = rows.into_iter().partition(|row| {
-            LockRelation::from_name(&row.row.relation) == Some(LockRelation::Verifies)
-        });
-        let shown = |rows: Vec<SetRow>| -> Vec<ImpactRow> {
-            rows.into_iter()
-                .map(|row| ImpactRow {
-                    row: row.row,
-                    binding: row.binding,
-                })
-                .collect()
-        };
-        outcome.symbols = Some(shown(symbols));
-        outcome.tests = Some(shown(tests));
-    }
+    let Some(rows) = rows.rows else {
+        return Vec::new();
+    };
+    let (tests, symbols): (Vec<SetRow>, Vec<SetRow>) = rows.into_iter().partition(|row| {
+        LockRelation::from_name(&row.row.relation) == Some(LockRelation::Verifies)
+    });
+    let test_nodes = tests.iter().map(|row| row.nodes.clone()).collect();
+    let shown = |rows: Vec<SetRow>| -> Vec<ImpactRow> {
+        rows.into_iter()
+            .map(|row| ImpactRow {
+                row: row.row,
+                binding: row.binding,
+            })
+            .collect()
+    };
+    outcome.symbols = Some(shown(symbols));
+    outcome.tests = Some(shown(tests));
+    test_nodes
 }
 
 /// The cards not cancelled with a direct target in a reached node or a
@@ -883,6 +1021,18 @@ fn reached_cards(
 }
 
 // ------------------------------------------------------------- rendering
+
+/// The lines before the summary: `--task`'s task line, `--symbol`'s or
+/// `--since`'s header ([`header`]), then `--task`'s claims line.
+fn heads(outcome: &ImpactOutcome) -> Vec<String> {
+    let claims = outcome.claims.as_ref();
+    claims
+        .map(|claims| claims_task_line(claims, REVISION_PREFIX))
+        .into_iter()
+        .chain(header(outcome))
+        .chain(claims.and_then(claims_line))
+        .collect()
+}
 
 /// `seed symbol <QPATH>: <n> at <tier>`: `--symbol`'s header; `since <7
 /// hex>: <f> files, <c> changed, <a> added, <r> removed`: `--since`'s.
@@ -1027,17 +1177,26 @@ fn plan(outcome: &ImpactOutcome) -> Shown {
     if outcome.reason.is_some() {
         return Shown::default();
     }
-    let fixed: Vec<String> = header(outcome)
-        .into_iter()
-        .chain([summary(outcome)])
-        .collect();
+    let mut fixed = heads(outcome);
+    fixed.push(summary(outcome));
     let rows = |rows: &Option<Vec<ImpactRow>>, word: &str| -> Vec<usize> {
         rows.iter()
             .flatten()
             .map(|row| cost(&row_text(word, row)))
             .collect()
     };
-    let lists: [Vec<usize>; 8] = [
+    let claims = outcome.claims.as_ref();
+    let lists: [Vec<usize>; 10] = [
+        claims
+            .iter()
+            .flat_map(|claims| &claims.outside)
+            .map(|claim| cost(&outside_lines(claim, test_text)))
+            .collect(),
+        claims
+            .iter()
+            .flat_map(|claims| &claims.mentions)
+            .map(|mention| mention_line(mention).chars().count() + 1)
+            .collect(),
         outcome
             .nodes
             .iter()
@@ -1076,7 +1235,7 @@ fn plan(outcome: &ImpactOutcome) -> Shown {
     ];
     let mut used = cost(&fixed);
     let mut cut = false;
-    let mut fits = [0usize; 8];
+    let mut fits = [0usize; 10];
     for (at, costs) in lists.iter().enumerate() {
         if cut {
             break;
@@ -1087,8 +1246,21 @@ fn plan(outcome: &ImpactOutcome) -> Shown {
         used = now;
         cut = fit < costs.len();
     }
-    let [nodes, tested, symbols, tests, tasks, cards, seeds, delta] = fits;
+    let [
+        outside,
+        mentions,
+        nodes,
+        tested,
+        symbols,
+        tests,
+        tasks,
+        cards,
+        seeds,
+        delta,
+    ] = fits;
     Shown {
+        outside,
+        mentions,
         seeds,
         nodes,
         tested,
@@ -1107,6 +1279,9 @@ fn first<T>(items: &[T], shown: usize) -> &[T] {
 
 /// What the cut left out of each list; `None` for a `null` list.
 struct NotShown {
+    /// `--task`'s.
+    outside: Option<usize>,
+    mentions: Option<usize>,
     nodes: usize,
     tested: Option<usize>,
     symbols: Option<usize>,
@@ -1120,7 +1295,10 @@ struct NotShown {
 fn not_shown(outcome: &ImpactOutcome) -> NotShown {
     let shown = outcome.shown;
     let rest = |len: usize, shown: usize| len.saturating_sub(shown);
+    let claims = outcome.claims.as_ref();
     NotShown {
+        outside: claims.map(|claims| rest(claims.outside.len(), shown.outside)),
+        mentions: claims.map(|claims| rest(claims.mentions.len(), shown.mentions)),
         nodes: rest(outcome.nodes.len(), shown.nodes),
         tested: outcome
             .tested
@@ -1149,10 +1327,12 @@ fn not_shown(outcome: &ImpactOutcome) -> NotShown {
 
 /// `[truncated: <parts> not shown; lower --depth N or narrow the REF or
 /// --symbol]`, `--since`'s `…; lower --depth N or name a later --since
-/// REV]`, zero parts omitted.
+/// REV]`, `--task`'s `…; lower --depth N]`, zero parts omitted.
 fn tail(outcome: &ImpactOutcome) -> String {
     let rest = not_shown(outcome);
     let parts: Vec<String> = [
+        (rest.outside, "outside claims"),
+        (rest.mentions, "mentions"),
         (Some(rest.nodes), "nodes"),
         (rest.tested, "tested"),
         (rest.symbols, "symbols"),
@@ -1169,15 +1349,23 @@ fn tail(outcome: &ImpactOutcome) -> String {
             .map(|count| format!("{count} {what}"))
     })
     .collect();
-    let narrow = if outcome.since.is_some() {
-        "name a later --since REV"
+    let narrow = if outcome.task.is_some() {
+        ""
+    } else if outcome.since.is_some() {
+        " or name a later --since REV"
     } else {
-        "narrow the REF or --symbol"
+        " or narrow the REF or --symbol"
     };
     format!(
-        "[truncated: {} not shown; lower --depth N or {narrow}]",
+        "[truncated: {} not shown; lower --depth N{narrow}]",
         parts.join(", ")
     )
+}
+
+/// A `verifies` row's lines under an outside claim: `test <row>`, then
+/// its other lines.
+fn test_text(row: &ImpactRow) -> Vec<String> {
+    row_text("test", row)
 }
 
 pub(crate) fn render_text(outcome: &ImpactOutcome) -> String {
@@ -1185,9 +1373,18 @@ pub(crate) fn render_text(outcome: &ImpactOutcome) -> String {
         return String::new();
     }
     let shown = outcome.shown;
-    let mut lines: Vec<String> = Vec::new();
-    lines.extend(header(outcome));
+    let mut lines: Vec<String> = heads(outcome);
     lines.push(summary(outcome));
+    if let Some(claims) = &outcome.claims {
+        for claim in first(&claims.outside, shown.outside) {
+            lines.extend(outside_lines(claim, test_text));
+        }
+        lines.extend(
+            first(&claims.mentions, shown.mentions)
+                .iter()
+                .map(mention_line),
+        );
+    }
     lines.extend(first(&outcome.nodes, shown.nodes).iter().map(node_text));
     if let Some(tested) = &outcome.tested {
         lines.extend(first(tested, shown.tested).iter().map(tested_line));
@@ -1245,6 +1442,8 @@ struct ImpactJson<'a> {
     notes: Vec<String>,
     truncated: Option<TruncatedJson>,
     code: Option<CodeCount>,
+    /// `--task`'s claims, last.
+    claims: Option<ClaimsJson<'a>>,
 }
 
 #[derive(Serialize)]
@@ -1260,6 +1459,7 @@ struct InputJson<'a> {
     reference: Option<&'a str>,
     symbol: Option<&'a str>,
     since: Option<&'a str>,
+    task: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -1282,6 +1482,9 @@ struct TruncatedJson {
     seeds: Option<usize>,
     /// `--since`'s delta items.
     delta: Option<usize>,
+    /// `--task`'s outside claims and mentions.
+    outside: Option<usize>,
+    mentions: Option<usize>,
 }
 
 /// The first `count` rows of a list, as the JSON holds them.
@@ -1309,6 +1512,8 @@ impl Serialize for ImpactOutcome {
                 cards: rest.cards,
                 seeds: rest.seeds,
                 delta: rest.delta,
+                outside: rest.outside,
+                mentions: rest.mentions,
             }
         });
         ImpactJson {
@@ -1316,6 +1521,7 @@ impl Serialize for ImpactOutcome {
                 reference: self.reference.as_deref(),
                 symbol: self.symbol.as_deref(),
                 since: self.since.as_deref(),
+                task: self.task.as_deref(),
             },
             reason: self.reason.as_deref(),
             revision: self.revision.as_deref(),
@@ -1357,6 +1563,10 @@ impl Serialize for ImpactOutcome {
             notes: notes(&self.messages),
             truncated,
             code: self.code,
+            claims: self
+                .claims
+                .as_ref()
+                .map(|claims| ClaimsJson::printed(claims, shown.outside, shown.mentions)),
         }
         .serialize(serializer)
     }

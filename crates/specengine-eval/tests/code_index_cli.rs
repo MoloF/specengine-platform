@@ -23,6 +23,11 @@
 //! `{groups, items}`, `cross_file` a count) and `roles` (`{files,
 //! metadata, differ}`) follow the spec's words. As built (iteration 1):
 //! `roles_ms` is `null` with the opt-in off (no role read).
+//!
+//! docs/features/marker-position.md "Acceptance criteria" MP6: `result`
+//! gains `markers`, `{total, prose_keywords}` (the stored markers, 18 here,
+//! and the keywords outside a marker position, 0 here); the counts over
+//! `fixtures/marker-position` and the pilots: `marker_position_pilot.rs`.
 
 #![cfg(unix)]
 
@@ -50,8 +55,10 @@ const ENV: [&str; 11] = [
     "SPECENGINE_CARGO",
 ];
 
-/// The spec's fields ("AC-10 measurement"; bevy-roles "Eval"), exactly.
-const RESULT_KEYS: [&str; 18] = [
+/// The spec's fields ("AC-10 measurement"; bevy-roles "Eval";
+/// docs/features/marker-position.md "Acceptance criteria" MP6: `markers`),
+/// exactly.
+const RESULT_KEYS: [&str; 19] = [
     "bytes",
     "db_bytes",
     "framework_roles",
@@ -59,6 +66,7 @@ const RESULT_KEYS: [&str; 18] = [
     "hash_ms",
     "items",
     "kloc",
+    "markers",
     "noop_ms",
     "noop_parsed",
     "one_file_ms",
@@ -331,6 +339,14 @@ fn code_index_envelope_counts_the_fixture() {
     assert!(
         result["roles_ms"].is_null(),
         "no role read with the opt-in off: {result}"
+    );
+    // docs/features/marker-position.md "Acceptance criteria" MP6: the
+    // stored markers and the prose keywords, exactly these two counts; the
+    // fixture writes every keyword at a marker position.
+    assert_eq!(
+        result["markers"],
+        serde_json::json!({"total": expected()["markers"], "prose_keywords": 0}),
+        "result.markers"
     );
     let kloc = result["kloc"].as_f64().expect("kloc");
     assert!((kloc - 0.156).abs() < 1e-9, "kloc {kloc}");

@@ -277,7 +277,8 @@ fn assert_bundle_agrees(
         .keys()
         .cloned()
         .collect();
-    assert_eq!(keys.len(), 13, "{context}: the bundle's 13 keys: {keys:?}");
+    // 14 since docs/features/bundle-claims.md (`claims_summary`).
+    assert_eq!(keys.len(), 14, "{context}: the bundle's 14 keys: {keys:?}");
     assert!(
         !read.json_run.stdout.contains("\"tested\":"),
         "{context}: no `tested` key in the bundle's JSON"
@@ -1172,21 +1173,94 @@ fn before_record(program: &Path, strip: bool, tag: &str) -> Vec<Value> {
                 } else if case.args.first().map(String::as_str) == Some("task") {
                     // A task no card lists: its empty practices out.
                     common::keys::without_empty_task_practices(&json)
+                } else if case.args.first().map(String::as_str) == Some("impact") {
+                    // docs/features/task-claims.md "Data", **JSON**:
+                    // `claims`, `input.task`, `truncated`'s two counts out.
+                    common::keys::without_task_claims_keys(&json)
                 } else {
                     json
                 }
             } else {
                 read.json_run.stdout.clone()
             };
+            // docs/features/bundle-claims.md BC5, its test churn: a bundle's
+            // text as the build before printed it (layer 11 and the claims
+            // line out, its hash and totals those of the body left); a
+            // package's bundle reference hash, in its brief and its JSON,
+            // that bundle's as the build before printed it.
+            let (text, json) = if strip {
+                match case.args.first().map(String::as_str) {
+                    Some("bundle") => (common::claims::text_as_before(&read.text.stdout), json),
+                    Some("task") => {
+                        let (now, before) = package_bundle_hashes(program, case, &read);
+                        (
+                            read.text.stdout.replace(&now, &before),
+                            json.replace(&now, &before),
+                        )
+                    }
+                    _ => (read.text.stdout.clone(), json),
+                }
+            } else {
+                (read.text.stdout.clone(), json)
+            };
             json!({
                 "case": case.name,
                 "exit": read.code(),
-                "text": specengine_store::b3_hash(read.text.stdout.as_bytes()),
+                "text": specengine_store::b3_hash(text.as_bytes()),
                 "json": specengine_store::b3_hash(json.as_bytes()),
                 "stderr": specengine_store::b3_hash(read.text.stderr.as_bytes()),
             })
         })
         .collect()
+}
+
+/// docs/features/bundle-claims.md BC5, its test churn: a package's bundle
+/// reference hash (`bundle.bundle_hash`) and the hash of the same bundle
+/// (`spec bundle <node_ids> --budget <budget>` by `program`) as the build
+/// before printed it ([`common::claims::text_as_before`]).
+fn package_bundle_hashes(program: &Path, case: &BeforeCase, read: &Read) -> (String, String) {
+    let package = read.json();
+    let reference = &package["bundle"];
+    let now = reference["bundle_hash"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{}: a bundle reference: {package}", case.name))
+        .to_owned();
+    let mut args = vec!["bundle".to_owned()];
+    args.extend(
+        reference["node_ids"]
+            .as_array()
+            .expect("node_ids")
+            .iter()
+            .map(|id| id.as_str().expect("an ID").to_owned()),
+    );
+    args.extend([
+        "--budget".to_owned(),
+        reference["budget"].as_u64().expect("a budget").to_string(),
+    ]);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let bundle = read_program(program, &case.cwd, &args, &case.vars);
+    assert_eq!(
+        bundle.code(),
+        0,
+        "{}: the package's bundle\n{}",
+        case.name,
+        bundle.show()
+    );
+    assert_eq!(
+        bundle.json()["bundle_hash"],
+        json!(now),
+        "{}: the reference is the bundle's",
+        case.name
+    );
+    let before = common::claims::text_as_before(&bundle.text.stdout);
+    let hash = before
+        .lines()
+        .rev()
+        .nth(1)
+        .and_then(|line| line.strip_prefix("bundle_hash "))
+        .unwrap_or_else(|| panic!("{}: a bundle_hash line: {before}", case.name))
+        .to_owned();
+    (now, hash)
 }
 
 /// Records [`before_file`] with `SPECENGINE_BEFORE_SPEC`, the `spec`

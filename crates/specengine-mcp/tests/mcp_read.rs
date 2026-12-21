@@ -1336,11 +1336,13 @@ fn te8_get_node_norm_hash_parity_and_schema() {
 /// docs/features/bundle-bindings.md "Descriptions and plugin 0.14.0":
 /// `BUNDLE_DESCRIPTION`'s list and its paragraph before the errors'.
 /// docs/features/department-practices.md "MCP and the plugin": the list ends
-/// with the practices' rules.
-const BUNDLE_LIST: &str = "Markdown body: the targets, their open questions, ancestors, criteria, code bindings (each with its sync: the state spec verify --node gives), decisions, neighbours, terms, the tests bound to them or their criteria, then the practices' rules, in that order; what did not fit is named by ID (a binding by its symbol, else its file) with its cost.";
+/// with the practices' rules; docs/features/bundle-claims.md (BC7): then the
+/// other rules their code claims (layer 11).
+const BUNDLE_LIST: &str = "Markdown body: the targets, their open questions, ancestors, criteria, code bindings (each with its sync: the state spec verify --node gives), decisions, neighbours, terms, the tests bound to them or their criteria, then the practices' rules, then the other rules their code claims, in that order; what did not fit is named by ID (a binding by its symbol, else its file) with its cost.";
 /// docs/features/tested-reads.md "MCP": the paragraph names the tested
-/// lines (1 305 -> 1 433 bytes).
-const BUNDLE_CODE_LINE: &str = "Code bindings, tests and the tested lines under a placed target's or criterion's header (the owner's test evidence, as plain spec verify judges it now) need a [code] table; a code layer that cannot be read gives a note, never an error.\n";
+/// lines (1 305 -> 1 433 bytes); bundle-claims' review (RM-0152, fixed in
+/// task-claims' iteration): it names the claimed rules too.
+const BUNDLE_CODE_LINE: &str = "Code bindings, tests, the claimed rules and the tested lines under a placed target's or criterion's header (the owner's test evidence, as plain spec verify judges it now) need a [code] table; a code layer that cannot be read gives a note, never an error.\n";
 
 /// docs/features/bundle-bindings.md "Descriptions and plugin 0.14.0":
 /// `get_context_bundle`'s description holds the spec's list and its
@@ -1366,8 +1368,11 @@ fn get_context_bundle_description_names_the_code() {
         );
         assert!(description.is_ascii());
         // 1 639 since docs/features/department-practices.md (the list's
-        // practices, `--discipline` and the `disciplines` line).
-        assert_eq!(description.len(), 1639, "{era:?}: the spec's figure");
+        // practices, `--discipline` and the `disciplines` line); 1 679 since
+        // docs/features/bundle-claims.md (the list's claims, 40 bytes); 1 709
+        // since its review (the code paragraph's claimed rules, the
+        // disciplines line's "come after the tests").
+        assert_eq!(description.len(), 1709, "{era:?}: the spec's figure");
         let done = session.finish();
         assert!(done.status.success(), "{era:?}: {}", done.stderr);
     }

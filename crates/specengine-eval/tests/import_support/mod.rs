@@ -202,9 +202,15 @@ pub fn git_status(dir: &Path, pathspec: &str) -> String {
 /// (docs/features/auto-rule.md "Fixture"), `fixtures/write-cost-golden`
 /// (docs/features/doc-library.md: the preset fixtures' new base commit IDs,
 /// a fixture's own date unmasked), `fixtures/hub-backups`
-/// (docs/features/hub-backups.md HB5: the invented passkey export) or
-/// `fixtures/promote-mini` (docs/features/reference-promotion.md), each
-/// untracked until the owner commits it, nothing else.
+/// (docs/features/hub-backups.md HB5: the invented passkey export),
+/// `fixtures/promote-mini` (docs/features/reference-promotion.md) or
+/// `fixtures/marker-position` with `fixtures/hash-levels/expected.json`
+/// (docs/features/marker-position.md "Acceptance criteria": the new fixture
+/// and the rewritten `root-anchor-comment-text` pair) or
+/// `fixtures/code-claims` (docs/features/bundle-claims.md "Data") or
+/// `fixtures/file-claims` (docs/features/symbols-file-claims.md
+/// "Acceptance criteria"), each untracked or edited until the owner commits
+/// it, nothing else.
 pub fn assert_fixtures_status_clean() {
     let status = git_status(&repository_root(), "fixtures/");
     let foreign: Vec<&str> = status
@@ -230,6 +236,10 @@ pub fn assert_fixtures_status_clean() {
                 && !path.starts_with("fixtures/write-cost-golden/")
                 && !path.starts_with("fixtures/hub-backups/")
                 && !path.starts_with("fixtures/promote-mini/")
+                && !path.starts_with("fixtures/marker-position/")
+                && !path.starts_with("fixtures/code-claims/")
+                && !path.starts_with("fixtures/file-claims/")
+                && path != "fixtures/hash-levels/expected.json"
                 && path != "fixtures/daemon-keys.json"
         })
         .collect();
@@ -241,7 +251,9 @@ pub fn assert_fixtures_status_clean() {
          fixtures/trace-almanac, fixtures/apply-outputs, fixtures/parent-ref, \
          fixtures/studio-lamp, fixtures/flow-aside, fixtures/plant-diary, \
          fixtures/auto-mini, fixtures/write-cost-golden, fixtures/hub-backups, \
-         fixtures/promote-mini and fixtures/daemon-keys.json:\n{}",
+         fixtures/promote-mini, fixtures/marker-position, \
+         fixtures/hash-levels/expected.json, fixtures/code-claims, fixtures/file-claims and \
+         fixtures/daemon-keys.json:\n{}",
         foreign.join("\n")
     );
 }

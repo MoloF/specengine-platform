@@ -1,0 +1,543 @@
+{
+ "_comment": "What docs/features/symbols-file-claims.md (RM-0162) says `spec symbols` prints over this corpus as it stands, in the shape of fixtures/code-index/expected.json `reads` (crates/specengine-cli/tests/symbols_file_claims.rs reads it): `args` after `spec`, `also` other argument vectors that print the same text (`--at` on a RON file prints `--file`'s text; only its JSON's `form` and `line` differ), `json` the request the JSON document echoes, `lines` the text line by line. The JSON is derived from the lines by the tests; an item's `name` is its last qpath segment, no item here has a discriminator. Derived by hand before any run (Phase A): a deviation the first run shows is recorded as a reading, never by copying output in.",
+ "code": {
+  "files": 5,
+  "rs": 3,
+  "ron": 2,
+  "skipped": 0
+ },
+ "markers": 15,
+ "reads": {
+  "symbols": [
+   {
+    "case": "file_every_place",
+    "args": [
+     "symbols",
+     "--file",
+     "crates/yard/src/lamps.rs"
+    ],
+    "also": [],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "crates/yard/src/lamps.rs",
+     "line": null
+    },
+    "lines": [
+     "crates/yard::lamps | module | crates/yard/src/lamps.rs",
+     "  implements | 2:5 | LAW-LAMP@1 | resolved | current | default | LAW-LAMP",
+     "crates/yard::lamps::Lamp | struct_item | crates/yard/src/lamps.rs:5-5 | layer a | mentions 0",
+     "  sig pub struct Lamp",
+     "crates/yard::lamps::beam_system | function_item | crates/yard/src/lamps.rs:8-10 | layer a | mentions 0",
+     "  sig pub fn beam_system() -> u32",
+     "  implements | 7:4 | LAW-BEAM@1 | resolved | current | default | LAW-BEAM",
+     "crates/yard::lamps::sweep_system | function_item | crates/yard/src/lamps.rs:12-15 | layer a | mentions 0",
+     "  sig pub fn sweep_system() -> u32",
+     "crates/yard::lamps::wreck_system | function_item | crates/yard/src/lamps.rs:18-21 | layer a | mentions 0",
+     "  sig -",
+     "crates/yard/src/lamps.rs | file | crates/yard/src/lamps.rs",
+     "  implements | 13:8 | LAW-BEAM | resolved | unversioned | default | LAW-BEAM",
+     "  implements | 17:4 | LAW-WRECK@1 | resolved | current | default | LAW-WRECK",
+     "symbols: 6 of 6; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "file_module_first",
+    "args": [
+     "symbols",
+     "--file",
+     "crates/yard/src/lib.rs"
+    ],
+    "also": [],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "crates/yard/src/lib.rs",
+     "line": null
+    },
+    "lines": [
+     "crates/yard | module | crates/yard/src/lib.rs",
+     "  implements | 2:5 | LAW-YARD@1 | resolved | current | default | LAW-YARD",
+     "crates/yard::lamps | mod_item | crates/yard/src/lib.rs:4-4 | layer a | mentions 0",
+     "  sig pub mod lamps",
+     "crates/yard::tides | mod_item | crates/yard/src/lib.rs:5-5 | layer a | mentions 0",
+     "  sig pub mod tides",
+     "crates/yard::add_systems | function_item | crates/yard/src/lib.rs:8-10 | layer a | mentions 0",
+     "  sig pub fn add_systems() -> u32",
+     "symbols: 4 of 4; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "file_items_only",
+    "args": [
+     "symbols",
+     "--file",
+     "crates/yard/src/tides.rs"
+    ],
+    "also": [],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "crates/yard/src/tides.rs",
+     "line": null
+    },
+    "lines": [
+     "crates/yard::tides::Tide | struct_item | crates/yard/src/tides.rs:4-4 | layer a | mentions 0",
+     "  sig pub struct Tide",
+     "crates/yard::tides::tide_system | function_item | crates/yard/src/tides.rs:7-9 | layer a | mentions 0",
+     "  sig pub fn tide_system() -> u32",
+     "  implements | 6:4 | LAW-TIDE@1 | resolved | current | default | LAW-TIDE",
+     "symbols: 2 of 2; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "file_ron_values",
+    "args": [
+     "symbols",
+     "--file",
+     "data/yard.ron"
+    ],
+    "also": [],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "data/yard.ron",
+     "line": null
+    },
+    "lines": [
+     "data/yard.ron#root | ron | data/yard.ron:2",
+     "  configures | 2:4 | LAW-YARD@1 | resolved | current | default | LAW-YARD",
+     "  configures | 3:10 | LAW-BEAM | resolved | unversioned | default | LAW-BEAM",
+     "data/yard.ron#root.alpha | ron | data/yard.ron:4",
+     "  configures | 4:51 | LAW-ALPHA | resolved | unversioned | default | LAW-ALPHA",
+     "data/yard.ron#root.zeta | ron | data/yard.ron:4",
+     "  configures | 4:14 | LAW-ZETA | resolved | unversioned | default | LAW-ZETA",
+     "data/yard.ron#root.zone | ron | data/yard.ron:5",
+     "  configures | 5:8 | LAW-ZONE | resolved | unversioned | default | LAW-ZONE",
+     "data/yard.ron#root.lamp | ron | data/yard.ron:7",
+     "  configures | 7:8 | LAW-LAMP@1 | resolved | current | default | LAW-LAMP",
+     "  configures | 9:17 | LAW-LAMP | resolved | unversioned | default | LAW-LAMP",
+     "data/yard.ron#root.anchor | ron | data/yard.ron:10",
+     "  configures | 10:8 | LAW-ANCHOR | resolved | unversioned | default | LAW-ANCHOR",
+     "data/yard.ron | file | data/yard.ron",
+     "  configures | 12:8 | LAW-DRIFT | resolved | unversioned | default | LAW-DRIFT",
+     "symbols: 7 of 7; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "at_ron_as_file",
+    "args": [
+     "symbols",
+     "--at",
+     "data/yard.ron:4"
+    ],
+    "also": [
+     [
+      "symbols",
+      "--at",
+      "data/yard.ron:1"
+     ],
+     [
+      "symbols",
+      "--at",
+      "data/yard.ron:12"
+     ],
+     [
+      "symbols",
+      "--at",
+      "data/yard.ron:500"
+     ],
+     [
+      "symbols",
+      "--file",
+      "data/yard.ron"
+     ]
+    ],
+    "json": {
+     "form": "at",
+     "query": null,
+     "node": null,
+     "path": "data/yard.ron",
+     "line": 4
+    },
+    "lines": [
+     "data/yard.ron#root | ron | data/yard.ron:2",
+     "  configures | 2:4 | LAW-YARD@1 | resolved | current | default | LAW-YARD",
+     "  configures | 3:10 | LAW-BEAM | resolved | unversioned | default | LAW-BEAM",
+     "data/yard.ron#root.alpha | ron | data/yard.ron:4",
+     "  configures | 4:51 | LAW-ALPHA | resolved | unversioned | default | LAW-ALPHA",
+     "data/yard.ron#root.zeta | ron | data/yard.ron:4",
+     "  configures | 4:14 | LAW-ZETA | resolved | unversioned | default | LAW-ZETA",
+     "data/yard.ron#root.zone | ron | data/yard.ron:5",
+     "  configures | 5:8 | LAW-ZONE | resolved | unversioned | default | LAW-ZONE",
+     "data/yard.ron#root.lamp | ron | data/yard.ron:7",
+     "  configures | 7:8 | LAW-LAMP@1 | resolved | current | default | LAW-LAMP",
+     "  configures | 9:17 | LAW-LAMP | resolved | unversioned | default | LAW-LAMP",
+     "data/yard.ron#root.anchor | ron | data/yard.ron:10",
+     "  configures | 10:8 | LAW-ANCHOR | resolved | unversioned | default | LAW-ANCHOR",
+     "data/yard.ron | file | data/yard.ron",
+     "  configures | 12:8 | LAW-DRIFT | resolved | unversioned | default | LAW-DRIFT",
+     "symbols: 7 of 7; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "file_ron_unmarked",
+    "args": [
+     "symbols",
+     "--file",
+     "data/calm.ron"
+    ],
+    "also": [
+     [
+      "symbols",
+      "--at",
+      "data/calm.ron:1"
+     ],
+     [
+      "symbols",
+      "--at",
+      "data/calm.ron:40"
+     ]
+    ],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "data/calm.ron",
+     "line": null
+    },
+    "lines": [
+     "symbols: 0 of 0; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "at_rust_body_line",
+    "args": [
+     "symbols",
+     "--at",
+     "crates/yard/src/lamps.rs:13"
+    ],
+    "also": [],
+    "json": {
+     "form": "at",
+     "query": null,
+     "node": null,
+     "path": "crates/yard/src/lamps.rs",
+     "line": 13
+    },
+    "lines": [
+     "crates/yard::lamps::sweep_system | function_item | crates/yard/src/lamps.rs:12-15 | layer a | mentions 0",
+     "  sig pub fn sweep_system() -> u32",
+     "symbols: 1 of 1; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "at_rust_module_marker_line",
+    "args": [
+     "symbols",
+     "--at",
+     "crates/yard/src/lamps.rs:2"
+    ],
+    "also": [
+     [
+      "symbols",
+      "--at",
+      "crates/yard/src/lamps.rs:17"
+     ]
+    ],
+    "json": {
+     "form": "at",
+     "query": null,
+     "node": null,
+     "path": "crates/yard/src/lamps.rs",
+     "line": 2
+    },
+    "lines": [
+     "symbols: 0 of 0; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "at_rust_broken_item",
+    "args": [
+     "symbols",
+     "--at",
+     "crates/yard/src/lamps.rs:19"
+    ],
+    "also": [],
+    "json": {
+     "form": "at",
+     "query": null,
+     "node": null,
+     "path": "crates/yard/src/lamps.rs",
+     "line": 19
+    },
+    "lines": [
+     "crates/yard::lamps::wreck_system | function_item | crates/yard/src/lamps.rs:18-21 | layer a | mentions 0",
+     "  sig -",
+     "symbols: 1 of 1; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "node_file_target_last_in_its_path",
+    "args": [
+     "symbols",
+     "--node",
+     "LAW-BEAM"
+    ],
+    "also": [],
+    "json": {
+     "form": "node",
+     "query": null,
+     "node": "LAW-BEAM",
+     "path": null,
+     "line": null
+    },
+    "lines": [
+     "crates/yard::lamps::beam_system | function_item | crates/yard/src/lamps.rs:8-10 | layer a | mentions 0",
+     "  sig pub fn beam_system() -> u32",
+     "  implements | 7:4 | LAW-BEAM@1 | resolved | current | default | LAW-BEAM",
+     "crates/yard/src/lamps.rs | file | crates/yard/src/lamps.rs",
+     "  implements | 13:8 | LAW-BEAM | resolved | unversioned | default | LAW-BEAM",
+     "  implements | 17:4 | LAW-WRECK@1 | resolved | current | default | LAW-WRECK",
+     "data/yard.ron#root | ron | data/yard.ron:2",
+     "  configures | 2:4 | LAW-YARD@1 | resolved | current | default | LAW-YARD",
+     "  configures | 3:10 | LAW-BEAM | resolved | unversioned | default | LAW-BEAM",
+     "symbols: 3 of 3; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "node_cannot_verify",
+    "args": [
+     "symbols",
+     "--node",
+     "LAW-WRECK"
+    ],
+    "also": [],
+    "json": {
+     "form": "node",
+     "query": null,
+     "node": "LAW-WRECK",
+     "path": null,
+     "line": null
+    },
+    "lines": [
+     "crates/yard/src/lamps.rs | file | crates/yard/src/lamps.rs",
+     "  implements | 13:8 | LAW-BEAM | resolved | unversioned | default | LAW-BEAM",
+     "  implements | 17:4 | LAW-WRECK@1 | resolved | current | default | LAW-WRECK",
+     "symbols: 1 of 1; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "node_ron_file_target",
+    "args": [
+     "symbols",
+     "--node",
+     "LAW-DRIFT"
+    ],
+    "also": [],
+    "json": {
+     "form": "node",
+     "query": null,
+     "node": "LAW-DRIFT",
+     "path": null,
+     "line": null
+    },
+    "lines": [
+     "data/yard.ron | file | data/yard.ron",
+     "  configures | 12:8 | LAW-DRIFT | resolved | unversioned | default | LAW-DRIFT",
+     "symbols: 1 of 1; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   },
+   {
+    "case": "node_module_and_ambiguous_ron",
+    "args": [
+     "symbols",
+     "--node",
+     "LAW-LAMP"
+    ],
+    "also": [],
+    "json": {
+     "form": "node",
+     "query": null,
+     "node": "LAW-LAMP",
+     "path": null,
+     "line": null
+    },
+    "lines": [
+     "crates/yard::lamps | module | crates/yard/src/lamps.rs",
+     "  implements | 2:5 | LAW-LAMP@1 | resolved | current | default | LAW-LAMP",
+     "data/yard.ron#root.lamp | ron | data/yard.ron:7",
+     "  configures | 7:8 | LAW-LAMP@1 | resolved | current | default | LAW-LAMP",
+     "  configures | 9:17 | LAW-LAMP | resolved | unversioned | default | LAW-LAMP",
+     "symbols: 2 of 2; code files 5 (.rs 3, .ron 2), skipped 0"
+    ]
+   }
+  ]
+ },
+ "readings": [
+  "R1: in data/yard.ron line 4 the two block comments lead `1` and `2`, the values of `zeta` and `alpha` (RON rule 1): two targets whose first markers share line 4; by (line, qpath bytes) `root.alpha` (column 51) precedes `root.zeta` (column 14), so neither column nor rowid order gives the golden.",
+  "R2: `lamp` is written twice, so both its markers are `ron_ambiguous` on `root.lamp`: one target holding both, by line (the merged known limit).",
+  "R3: by qpath alone the RON targets would be root, alpha, anchor, lamp, zeta, zone; by first marker line, then qpath, they are root, alpha, zeta, zone, lamp, anchor.",
+  "R4: the `file` target of lamps.rs holds the in-body marker (`unanchored in_body`, line 13) and the marker above the broken `wreck_system` (`cannot_verify`, line 17), by line; data/yard.ron's holds the marker before its closer (`unanchored`, line 12)."
+ ],
+ "code_index": {
+  "_comment": "The same slice's goldens over a scratch copy of fixtures/code-index, kept here because that fixture's own files (its expected.json too) are hashed into the commits other goldens pin (write_cost_golden's `base_commit`): `--file` of `lib.rs` (its module marked: `//! @implements SLAB-SHEET@1`), of `broken.rs` (a `cannot_verify` marker: the `file` target), of `data/inks.ron` (its root and `root.width`), RON `--at` as `--file`, `--node QUILL-02` reaching the `file` target. Same shape as `reads.symbols`.",
+  "symbols": [
+   {
+    "case": "file_module_first",
+    "args": [
+     "symbols",
+     "--file",
+     "crates/inkwell/src/lib.rs"
+    ],
+    "also": [],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "crates/inkwell/src/lib.rs",
+     "line": null
+    },
+    "lines": [
+     "crates/inkwell | module | crates/inkwell/src/lib.rs",
+     "  implements | 2:5 | SLAB-SHEET@1 | resolved | current | default | SLAB-SHEET",
+     "crates/inkwell::broken | mod_item | crates/inkwell/src/lib.rs:4-4 | layer a | mentions 0",
+     "  sig pub mod broken",
+     "crates/inkwell::page | mod_item | crates/inkwell/src/lib.rs:5-5 | layer a | mentions 0",
+     "  sig pub mod page",
+     "crates/inkwell::split | mod_item | crates/inkwell/src/lib.rs:6-6 | layer a | mentions 0",
+     "  sig pub mod split",
+     "crates/inkwell::twins | mod_item | crates/inkwell/src/lib.rs:7-7 | layer a | mentions 0",
+     "  sig pub mod twins",
+     "crates/inkwell::outline | mod_item | crates/inkwell/src/lib.rs:10-23 | layer a | mentions 0",
+     "  sig pub mod outline",
+     "  implements | 12:9 | TENET-ORDER@1 | resolved | current | default | TENET-ORDER",
+     "crates/inkwell::outline::nested | mod_item | crates/inkwell/src/lib.rs:14-22 | layer a | mentions 1",
+     "  sig pub mod nested",
+     "crates/inkwell::outline::nested::depth | function_item | crates/inkwell/src/lib.rs:18-21 | layer a | mentions 0",
+     "  sig pub fn depth() -> u32",
+     "  implements | 17:12 | TENET-WIDTH@2 | resolved | current | default | TENET-WIDTH",
+     "symbols: 8 of 8; code files 10 (.rs 9, .ron 1), skipped 0"
+    ]
+   },
+   {
+    "case": "file_bound_to_nothing_last",
+    "args": [
+     "symbols",
+     "--file",
+     "crates/inkwell/src/broken.rs"
+    ],
+    "also": [],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "crates/inkwell/src/broken.rs",
+     "line": null
+    },
+    "lines": [
+     "crates/inkwell::broken::broken | function_item | crates/inkwell/src/broken.rs:4-7 | layer a | mentions 0",
+     "  sig -",
+     "crates/inkwell::broken::intact | function_item | crates/inkwell/src/broken.rs:10-12 | layer a | mentions 0",
+     "  sig pub fn intact() -> u32",
+     "  implements | 9:4 | TENET-ORDER@1 | resolved | current | default | TENET-ORDER",
+     "crates/inkwell/src/broken.rs | file | crates/inkwell/src/broken.rs",
+     "  implements | 3:4 | QUILL-02@1 | resolved | current | default | QUILL-02",
+     "symbols: 3 of 3; code files 10 (.rs 9, .ron 1), skipped 0"
+    ]
+   },
+   {
+    "case": "file_ron_values",
+    "args": [
+     "symbols",
+     "--file",
+     "data/inks.ron"
+    ],
+    "also": [],
+    "json": {
+     "form": "file",
+     "query": null,
+     "node": null,
+     "path": "data/inks.ron",
+     "line": null
+    },
+    "lines": [
+     "data/inks.ron#root | ron | data/inks.ron:2",
+     "  configures | 2:4 | SLAB-INK@1 | resolved | current | default | SLAB-INK",
+     "data/inks.ron#root.width | ron | data/inks.ron:4",
+     "  configures | 4:19 | TENET-WIDTH@2 | resolved | current | default | TENET-WIDTH",
+     "symbols: 2 of 2; code files 10 (.rs 9, .ron 1), skipped 0"
+    ]
+   },
+   {
+    "case": "at_ron_as_file",
+    "args": [
+     "symbols",
+     "--at",
+     "data/inks.ron:4"
+    ],
+    "also": [
+     [
+      "symbols",
+      "--at",
+      "data/inks.ron:1"
+     ],
+     [
+      "symbols",
+      "--at",
+      "data/inks.ron:7"
+     ],
+     [
+      "symbols",
+      "--at",
+      "data/inks.ron:99"
+     ],
+     [
+      "symbols",
+      "--file",
+      "data/inks.ron"
+     ]
+    ],
+    "json": {
+     "form": "at",
+     "query": null,
+     "node": null,
+     "path": "data/inks.ron",
+     "line": 4
+    },
+    "lines": [
+     "data/inks.ron#root | ron | data/inks.ron:2",
+     "  configures | 2:4 | SLAB-INK@1 | resolved | current | default | SLAB-INK",
+     "data/inks.ron#root.width | ron | data/inks.ron:4",
+     "  configures | 4:19 | TENET-WIDTH@2 | resolved | current | default | TENET-WIDTH",
+     "symbols: 2 of 2; code files 10 (.rs 9, .ron 1), skipped 0"
+    ]
+   },
+   {
+    "case": "node_bound_to_nothing",
+    "args": [
+     "symbols",
+     "--node",
+     "QUILL-02"
+    ],
+    "also": [],
+    "json": {
+     "form": "node",
+     "query": null,
+     "node": "QUILL-02",
+     "path": null,
+     "line": null
+    },
+    "lines": [
+     "crates/inkwell/src/broken.rs | file | crates/inkwell/src/broken.rs",
+     "  implements | 3:4 | QUILL-02@1 | resolved | current | default | QUILL-02",
+     "symbols: 1 of 1; code files 10 (.rs 9, .ron 1), skipped 0"
+    ]
+   }
+  ]
+ }
+}

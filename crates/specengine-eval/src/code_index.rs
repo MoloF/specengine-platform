@@ -10,7 +10,10 @@
 //! by path among equals; never simply the first file). `hash_ms` is the
 //! parse, the item list, the levels and the display signatures of every
 //! `.rs` file, no database. The counts come from the index after the
-//! refreshes: `items` its symbols; `twins` its in-file twin groups by rule
+//! refreshes: `items` its symbols; `markers.total` its markers (with
+//! `markers.prose_keywords`, the keywords standing outside a marker
+//! position in the walked files' comments, read from the files);
+//! `twins` its in-file twin groups by rule
 //! (a discriminator of digits: the ordinal rule, else the `cfg` rule) and
 //! its `duplicate` items; `signatures` the items with one and those cut;
 //! `roles` each Rust file's role under the layout's target table against
@@ -42,7 +45,8 @@ use serde::Serialize;
 use specengine_cli::RoleCounts;
 use specengine_code::qpath::{self, PackageTargets, TargetSource};
 use specengine_code::{
-    DISCRIMINATOR_SEPARATOR, RustParser, bind_tree, item_levels, item_signatures,
+    DISCRIMINATOR_SEPARATOR, RustParser, bind_tree, comment_anchors, item_levels, item_signatures,
+    prose_keywords_in,
 };
 use specengine_core::{CodeConfig, IdSchemeToml, Paths};
 use specengine_model::IdScheme;
@@ -205,6 +209,18 @@ pub struct Roles {
     pub differ: Option<usize>,
 }
 
+/// The markers the index holds and the keywords prose holds
+/// (`docs/features/marker-position.md` "Acceptance criteria" MP6).
+#[derive(Debug, Default, Serialize)]
+pub struct Markers {
+    /// Stored markers.
+    pub total: usize,
+    /// `@keyword` occurrences followed by whitespace or the text's end
+    /// outside a marker position, in the comments of the `.rs` and `.ron`
+    /// files (`specengine_code::prose_keywords_in`).
+    pub prose_keywords: usize,
+}
+
 /// The `result` object.
 #[derive(Debug, Serialize)]
 pub struct CodeIndexResult {
@@ -231,6 +247,7 @@ pub struct CodeIndexResult {
     pub db_bytes: u64,
     /// One read of every stored file, marker and mention (`spec refs`'s).
     pub refs_ms: u128,
+    pub markers: Markers,
     pub twins: Twins,
     pub signatures: Signatures,
     pub roles: Roles,
@@ -329,8 +346,12 @@ pub fn run(corpus: &Corpus, setup: Setup) -> Result<CodeIndexResult, String> {
     }
 
     let started = Instant::now();
-    index.code_refs().map_err(|error| error.to_string())?;
+    let stored = index.code_refs().map_err(|error| error.to_string())?;
     let refs_ms = started.elapsed().as_millis();
+    let markers = Markers {
+        total: stored.map_or(0, |refs| refs.markers.len()),
+        prose_keywords: prose_keywords(&files)?,
+    };
     let (framework_roles, roles_ms) = if code.frameworks.is_empty() {
         (None, None)
     } else {
@@ -365,6 +386,7 @@ pub fn run(corpus: &Corpus, setup: Setup) -> Result<CodeIndexResult, String> {
         one_file_parsed: one_file.as_ref().map_or(0, |report| report.parsed),
         db_bytes,
         refs_ms,
+        markers,
         twins: twins(&symbols),
         signatures: Signatures {
             items: symbols
@@ -430,6 +452,41 @@ fn hash_ms(rust: &[(&String, &Vec<u8>)]) -> Result<u128, String> {
         let _ = item_signatures(&tree, text, &every);
     }
     Ok(started.elapsed().as_millis())
+}
+
+/// The prose keywords of every comment of the `.rs` files (the comments the
+/// binding walk sees) and the `.ron` files (the lexer's), as the index reads
+/// them; a file not UTF-8 or without a tree is skipped, as the index skips it.
+fn prose_keywords(files: &BTreeMap<String, Vec<u8>>) -> Result<usize, String> {
+    let mut parser =
+        RustParser::new().map_err(|error| format!("the Rust grammar cannot be loaded: {error}"))?;
+    let mut count = 0;
+    for (path, bytes) in files {
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        let comments: Vec<std::ops::Range<usize>> = if path.ends_with(".rs") {
+            let Some(tree) = parser.parse(text) else {
+                continue;
+            };
+            bind_tree(&tree, text)
+                .comments
+                .into_iter()
+                .map(|comment| comment.range)
+                .collect()
+        } else {
+            comment_anchors(text)
+                .into_iter()
+                .map(|anchor| anchor.comment)
+                .collect()
+        };
+        count += comments
+            .into_iter()
+            .filter_map(|range| text.get(range))
+            .map(prose_keywords_in)
+            .sum::<usize>();
+    }
+    Ok(count)
 }
 
 /// The in-file twin groups by rule, and the `duplicate` items.

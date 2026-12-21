@@ -53,6 +53,11 @@ async function loadedHealth(scenario: Scenario = "normal", slug = "harbor-sim") 
   return rendered;
 }
 
+/** Row 5's coverage lines, as drawn: each group's text (docs/features/claims-coverage.md "Data"). */
+function coverageLines(): (string | null)[] {
+  return Array.from(codePart("unbound").querySelectorAll('[aria-label="Coverage by relation group"] > li'), (item) => item.textContent);
+}
+
 /** Row 4, 5 or 6 of What is left: the code assuming a decision, the unbound nodes, the drift. */
 function codePart(row: "assumes" | "unbound" | "drift"): HTMLElement {
   const found = region("What is left").querySelector<HTMLElement>(`[data-row="${row}"]`);
@@ -284,6 +289,8 @@ describe("Health over the mock", () => {
       "In question",
     ]);
     expect(codePart("unbound").querySelector(".health-left-total")?.textContent).toBe("5 of 14 selected nodes");
+    // The coverage per relation group, the mock's percent as sent (CV3 of claims-coverage).
+    expect(coverageLines()).toEqual(["Code: 8 of 14 nodes bound (57%)", "Tests: 3 of 10 nodes bound (30%)"]);
     expect(codeIds("unbound")).toEqual(["RULE-BASIN-NAME", "RULE-MOOR-CREW", "RULE-MOOR-NIGHT", "MEC-FAIRWAY", "RULE-PILOT-REQ"]);
     expect(Array.from(codePart("unbound").querySelectorAll(".health-code-marker .badge-label"), (label) => label.textContent)).toEqual([
       "Look-alike ID",
@@ -340,6 +347,7 @@ describe("Health over the mock", () => {
         expect(value).not.toMatch(/\d/);
       }
     }
+    expect([coverageLines(), codePart("unbound").textContent.includes("%")]).toEqual([[], false]);
   });
 
   it.each(["harbor-sim", "ledger-api"])("empty, %s: both rows None, over what they measured", async (slug) => {
@@ -349,11 +357,17 @@ describe("Health over the mock", () => {
     }
     expect(codePart("assumes").querySelector(".health-amendments-scope")?.textContent).toMatch(/^Measured over \d+ markers in \d+ code files\.$/);
     expect(codePart("unbound").querySelector(".health-amendments-scope")?.textContent).toMatch(/^Measured over \d+ selected nodes\.$/);
+    // ledger-api's rule lists `implements` alone: tests null, left out, never 0 (CV2 of claims-coverage).
+    expect(coverageLines()).toEqual(
+      slug === "harbor-sim" ? ["Code: 4 of 4 nodes bound (100%)", "Tests: 2 of 4 nodes bound (50%)"] : ["Code: 2 of 2 nodes bound (100%)"],
+    );
   });
 
   it("large: row 5's 3 000 by path, the first ten rendered until Show all 3000", async () => {
     await loadedHealth("large");
     expect(codePart("unbound").querySelector(".health-left-total")?.textContent).toBe("3000 of 3122 selected nodes");
+    // Tests at 0 % though 3 are bound: the core's floor, shown as sent.
+    expect(coverageLines()).toEqual(["Code: 121 of 3122 nodes bound (3%)", "Tests: 3 of 3118 nodes bound (0%)"]);
     expect(codeIds("unbound")).toHaveLength(10);
     expect(codeIds("unbound").slice(0, 4)).toEqual(["RULE-BASIN-NAME", "RULE-MOOR-CREW", "RULE-MOOR-NIGHT", "MEC-FAIRWAY"]);
     expect(within(codePart("unbound")).getByRole("button", { name: "Show all 3000" })).toBeTruthy();
@@ -382,6 +396,7 @@ describe("Health over the mock", () => {
     await loadedHealth("not-configured");
     expect(codePart("unbound").querySelector(".health-code-off")?.textContent).toBe("Not measured: Not configured");
     expect(codePart("unbound").querySelector(".health-code-causes")?.textContent).toBe("no [[health.bound]] rule: which nodes must be bound is the project's to declare");
+    expect([coverageLines(), codePart("unbound").textContent.includes("%")]).toEqual([[], false]);
     expect(codePart("assumes").querySelector(".health-value")?.textContent).toBe("8");
   });
 

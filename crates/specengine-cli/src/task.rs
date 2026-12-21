@@ -385,15 +385,30 @@ pub(crate) fn find_task(
         Err(error) => return Err(queue_cannot(error)),
     };
     if !same_repository(&task.git_common_dir, &context.common_dir) {
-        return Err(CliError::spec(format!(
-            "`{id}` belongs to another repository of the project `{}`: {}; this one is {}: run \
-             the command there",
-            context.slug,
-            task.git_common_dir,
-            context.common_dir.display()
-        )));
+        return Err(other_repository(
+            id,
+            &context.slug,
+            &task.git_common_dir,
+            &context.common_dir,
+        ));
     }
     Ok(Ok(task))
+}
+
+/// Exit 2 for the task `id` of another repository of the project `slug`
+/// (`recorded` its common dir, `current` this one's): `run the command
+/// there`.
+pub(crate) fn other_repository(
+    id: &str,
+    slug: &str,
+    recorded: &str,
+    current: &std::path::Path,
+) -> CliError {
+    CliError::spec(format!(
+        "`{id}` belongs to another repository of the project `{slug}`: {recorded}; this one is \
+         {}: run the command there",
+        current.display()
+    ))
 }
 
 /// The task a command names: its context and the task, or the refused

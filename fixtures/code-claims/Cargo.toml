@@ -1,0 +1,13 @@
+# Package of the code-claims fixture: parsed by the code walk, never built.
+# Its lib unit roots `src/lib.rs`, so `src/counter.rs` and `src/ledger.rs`
+# are its modules `counter` and `ledger` and their items bind with no
+# ambiguity; `tests/ledger.rs` is the test unit `ledger`
+# (docs/features/bundle-claims.md "Data", "Fixture"). `[workspace]` keeps it
+# out of the repository workspace.
+[package]
+name = "code-claims"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]

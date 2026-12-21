@@ -41,7 +41,9 @@ const KEYS = {
   AssumesRow: ["id", "state", "path", "line", "column", "relation", "proposal", "node"],
   AssumedProposal: ["kind", "status", "choice", "record_id", "record_path", "reason"],
   AssumedNode: ["id", "path", "line", "status", "successor", "proposals"],
-  UnboundCounts: ["rules", "selected", "bound", "unbound"],
+  UnboundCounts: ["rules", "selected", "bound", "unbound", "coverage"],
+  UnboundCoverage: ["code", "tests"],
+  CoverageGroup: ["selected", "bound", "percent"],
   UnboundRow: ["id", "kind", "title", "path", "line", "rules", "mentions", "markers"],
   UnboundMarker: ["path", "line", "column", "relation", "id_state", "binding", "reason"],
   HealthDrift: ["state", "causes", "counts", "rows", "tested", "notes"],
@@ -165,6 +167,12 @@ describe("the mock's health read", () => {
         }
         if (unbound.counts !== null) {
           expect([at("unbound counts"), Object.keys(unbound.counts)]).toEqual([at("unbound counts"), KEYS.UnboundCounts]);
+          expect([at("coverage"), Object.keys(unbound.counts.coverage)]).toEqual([at("coverage"), KEYS.UnboundCoverage]);
+          for (const group of [unbound.counts.coverage.code, unbound.counts.coverage.tests]) {
+            if (group !== null) {
+              expect([at("coverage group"), Object.keys(group)]).toEqual([at("coverage group"), KEYS.CoverageGroup]);
+            }
+          }
         }
         for (const node of unbound.rows ?? []) {
           expect([at(node.id), Object.keys(node)]).toEqual([at(node.id), KEYS.UnboundRow]);
@@ -397,7 +405,56 @@ describe("the mock's health read", () => {
     // Ordered by path, so the IDs are not: a sort by ID in the UI would show.
     const ids = unbound.rows?.map((node) => node.id) ?? [];
     expect(ids).not.toEqual([...ids].sort(byBytes));
-    expect(unbound.counts).toEqual({ rules: 2, selected: 14, bound: 9, unbound: 5 });
+    expect(unbound.counts).toEqual({
+      rules: 2,
+      selected: 14,
+      bound: 9,
+      unbound: 5,
+      coverage: { code: { selected: 14, bound: 8, percent: 57 }, tests: { selected: 10, bound: 3, percent: 30 } },
+    });
+  });
+
+  it.each(SCENARIOS.filter((scenario) => scenario !== "cannot-check"))(
+    "%s: row 5's coverage keeps the contract (a group's selected at least 1 and at most row 5's, its bound at most its selected, its percent the floor of bound x 100 / selected) and the mock's own invariants (CV2, CV3 of claims-coverage)",
+    (scenario) => {
+      for (const project of PROJECTS) {
+        const { counts } = healthReportOf(project, scenario).unbound;
+        if (counts === null) {
+          continue;
+        }
+        const groups = [counts.coverage.code, counts.coverage.tests].filter((group) => group !== null);
+        // The contract (docs/features/claims-coverage.md "Data").
+        for (const { selected, bound, percent } of groups) {
+          expect([project, selected >= 1, selected <= counts.selected, bound <= selected]).toEqual([project, true, true, true]);
+          expect([project, Number.isInteger(percent), percent]).toEqual([project, true, Math.floor((bound * 100) / selected)]);
+        }
+        // The mock's own invariants, not the core's: no node of its scenarios is bound by `assumes` alone
+        // and its rules agree on every node they share, so each scenario has a group, a group's bound is
+        // at most row 5's, and every node row 5 counts bound is bound in a group. Under several rules
+        // the core promises none of the three.
+        expect([project, scenario, groups.length > 0]).toEqual([project, scenario, true]);
+        expect([project, groups.every((group) => group.bound <= counts.bound)]).toEqual([project, true]);
+        expect([project, groups.reduce((sum, group) => sum + group.bound, 0) >= counts.bound]).toEqual([project, true]);
+      }
+    },
+  );
+
+  it("coverage: harbor-sim's code group not row 5's bound (a node bound by a test alone); large tests at 0 though 3 bound; empty ledger-api tests null; not measured none (CV2, CV3 of claims-coverage)", () => {
+    const normal = healthReportOf("harbor-sim", "normal").unbound.counts;
+    expect([normal?.bound, normal?.coverage.code?.bound]).toEqual([9, 8]);
+    expect(healthReportOf("harbor-sim", "large").unbound.counts?.coverage).toEqual({
+      code: { selected: 3122, bound: 121, percent: 3 },
+      tests: { selected: 3118, bound: 3, percent: 0 },
+    });
+    expect(healthReportOf("harbor-sim", "empty").unbound.counts?.coverage).toEqual({ code: { selected: 4, bound: 4, percent: 100 }, tests: { selected: 4, bound: 2, percent: 50 } });
+    expect(healthReportOf("ledger-api", "empty").unbound.counts?.coverage).toEqual({ code: { selected: 2, bound: 2, percent: 100 }, tests: null });
+    for (const [project, scenario] of [
+      ["ledger-api", "normal"],
+      ["harbor-sim", "code-cannot"],
+      ["harbor-sim", "not-configured"],
+    ] as const) {
+      expect([project, scenario, healthReportOf(project, scenario).unbound.counts]).toEqual([project, scenario, null]);
+    }
   });
 
   it("normal: every node a row names is a node of harbor-sim's corpus, its place, kind and title as the corpus has them; every open item it names is in its queue", () => {

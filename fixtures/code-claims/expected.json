@@ -1,0 +1,27 @@
+{
+ "_comment": "What docs/features/bundle-claims.md \"Acceptance criteria\" (BC1, BC2, BC6) says `spec bundle LAW-T --budget 10000` gives on this corpus, derived by hand from the spec (\"Data\", \"Rules and edge cases\") and the canon (`docs/canon/spec-cli-bundle.md`, `docs/canon/code-identity.md` \"Units and `qpath`\"), never copied from a run. `LAW-T`'s rows (its own and `LAW-T-SUB`'s, both `implements`) bind `f` (src/counter.rs:10): the bound item, its file the bound file. Same item: `LAW-Y` (implements), `LAW-Z` (configures); `LAW-N` is layer 7's (`constrains` in, docs/norms.md), `LAW-T-SUB` lies within the target, `LAW-GONE` (dangling) and `PR-0007` (a queue ID) are the two unresolved, `LAW-V` the one `verifies` co-claim. Same file: `LAW-W` on `g` (src/counter.rs:14). Mentions: `LAW-M` on `f` (named), `LAW-M2` on `g` (one same-file mention). `src/ledger.rs` and `tests/ledger.rs` are no bound file of `LAW-T`: task-claims' and claims-recall's.",
+ "bundle": {
+  "args": ["bundle", "LAW-T", "--budget", "10000"],
+  "neighbours": ["LAW-N"],
+  "never_claimed": ["LAW-T-SUB", "LAW-N", "LAW-GONE", "PR-0007", "LAW-V"],
+  "claims": [
+   {"name": "LAW-Y", "kind": "law", "title": "Yield", "path": "docs/laws.md", "line": 9, "form": "header", "archived": false,
+    "claim": {"relation": "implements", "scope": "same_item", "file": "src/counter.rs", "symbol": ".::counter::f", "item_kind": "function_item", "line": 10, "sites": 1}},
+   {"name": "LAW-Z", "kind": "law", "title": "Zone", "path": "docs/laws.md", "line": 13, "form": "header", "archived": false,
+    "claim": {"relation": "configures", "scope": "same_item", "file": "src/counter.rs", "symbol": ".::counter::f", "item_kind": "function_item", "line": 10, "sites": 1}},
+   {"name": "LAW-W", "kind": "law", "title": "Ward", "path": "docs/laws.md", "line": 17, "form": "header", "archived": false,
+    "claim": {"relation": "implements", "scope": "same_file", "file": "src/counter.rs", "symbol": ".::counter::g", "item_kind": "function_item", "line": 14, "sites": 1}}
+  ],
+  "claims_section": [
+   "## Claims",
+   "LAW-Y | law | Yield | docs/laws.md:9 | claimed implements same item .::counter::f",
+   "",
+   "LAW-Z | law | Zone | docs/laws.md:13 | claimed configures same item .::counter::f",
+   "",
+   "LAW-W | law | Ward | docs/laws.md:17 | claimed implements same file .::counter::g",
+   "",
+   "also: mentions LAW-M; same-file mentions 1; unresolved 2; verifies 1"
+  ],
+  "claims_summary": {"unplaced": [], "more": 0, "pointer": null, "mentions": ["LAW-M"], "mentions_more": 0, "file_mentions": 1, "unresolved": 2, "verifies": 1, "also_placed": true}
+ }
+}

@@ -24,7 +24,9 @@
 //! QPATH] [--depth N]` (`ImpactRequest {reference, symbol, depth, git}`),
 //! the tool's form error ([`GET_IMPACT_ONE_FORM`]) answered before it.
 //! docs/features/impact-since.md "MCP, INSTRUCTIONS, plugin 0.16.0" adds
-//! `since` (`ImpactRequest.since`, `--since REV`) to both.
+//! `since` (`ImpactRequest.since`, `--since REV`) to both;
+//! docs/features/task-claims.md `task_id` (`ImpactRequest.task`, `--task
+//! T`).
 //!
 //! docs/features/flow-read.md: `get_flow` joins `TOOLS` (twenty-three); its
 //! twin in [`library`] is `spec flow [ROOT] [--depth N]`
@@ -179,9 +181,10 @@ pub const FIND_SYMBOLS_ONE_FORM: &str =
 
 /// docs/features/impact-since.md "MCP, INSTRUCTIONS, plugin 0.16.0"
 /// (`ONE_INPUT`): not exactly one non-null of `id`, `symbol` and `since`,
-/// before discovery.
+/// before discovery; `task_id` joins them since docs/features/task-claims.md
+/// "Description and interactions".
 pub const GET_IMPACT_ONE_FORM: &str =
-    "spec: get_impact takes exactly one of `id`, `symbol` and `since`\n";
+    "spec: get_impact takes exactly one of `id`, `symbol`, `since` and `task_id`\n";
 
 /// docs/canon/mcp-code.md "Tools", Forms: `limit` beside a form other
 /// than `query`.
@@ -999,7 +1002,7 @@ pub fn library(tool: &str, args: &Value, env: &Env, globals: &Globals) -> Expect
         )
         .map(|outcome| Outcome::Roadmap(Box::new(outcome))),
         "get_impact" => {
-            let given = ["id", "symbol", "since"]
+            let given = ["id", "symbol", "since", "task_id"]
                 .iter()
                 .filter(|key| !args[**key].is_null())
                 .count();
@@ -1017,6 +1020,8 @@ pub fn library(tool: &str, args: &Value, env: &Env, globals: &Globals) -> Expect
                     reference: text("id"),
                     symbol: text("symbol"),
                     since: text("since"),
+                    // docs/features/task-claims.md: `task_id` is `--task T`.
+                    task: text("task_id"),
                     depth: number("depth"),
                     git: server_git(env),
                 },

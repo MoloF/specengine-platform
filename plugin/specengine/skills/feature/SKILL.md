@@ -39,7 +39,7 @@ Read it with `get_task` and go by its status:
 2. The implementation role works in this worktree on the proposed text: the proposals wait for the owner, the work does not. Then the review and test roles in one message, side by side; the tests of that round are outside the review.
 3. A blocking finding or a failed test goes back to the implementation role as a list, then review and tests again: at most the rounds the project's `CLAUDE.md` sets, else three.
 4. Accepted and green: the spec role again, with the reports, for what was implemented and the rules that changed, as proposals.
-5. Call `report_run` with the `task_id`, its outcome, a summary and the changed files; then `complete_task`, last.
+5. Call `report_run` with the `task_id`, its outcome, a summary with the implementation role's outside claims and the changed files; then `complete_task`, last.
 
 Rounds used up with findings open: `report_run` with an outcome other than completed, the open findings in its summary, no `complete_task`; tell the owner what is unresolved.
 

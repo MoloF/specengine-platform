@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [crates/specengine-code, crates/specengine-eval]
 owner: owner
-reviewed: 2026-10-16
+reviewed: 2026-12-20
 ---
 
 # Layer A identity: target units, markers, RON paths
@@ -31,14 +31,15 @@ No targets at all (a virtual root, a target-less layout): rules 2–4 give `Unro
 
 ## Marker grammar
 
-`@implements|@verifies|@configures|@assumes ID[@rev] [levels] note`, any number per comment, `.rs` and `.ron` alike (canon form `docs/canon/architecture.md#markers`): `// @verifies EDGE-STAM-ZERO@2 [body] mutation: "drop the immediate Exhausted"`. Rust binding: `code-bindings.md`.
+`@implements|@verifies|@configures|@assumes ID[@rev] [levels] note`, `.rs` and `.ron` alike (canon form `docs/canon/architecture.md#markers`): `// @verifies EDGE-STAM-ZERO@2 [body] mutation: "drop the immediate Exhausted"`. Rust binding: `code-bindings.md`.
 
+- **position** (`docs/features/marker-position.md`): a keyword (`@` right before it, whitespace or the text's end after) starts a marker only as a comment line's first non-blank after its opener, or right after the previous marker's head (keyword, ID with its rev, levels) with only blanks or nothing between: `X@@verifies Y`, `// @implements X [sig] @verifies Y` are two markers. Openers are literal: on the first line `//` with any further `/` or one `!`, `/*` with one optional `*` or `!` (no opener: its first non-blank); on a later block line at most one `*` not starting `*/` (`*@verifies X` is a marker). So `///!`, `//!!`, `/***`, a `**` line are prose. Blanks: any Unicode whitespace but `\n`. Elsewhere (`// see @implements X`, `TODO: @verifies X`, `- @implements X`, a backtick, `user@implements X`, a note) a keyword is prose: no marker, no `bad_marker`, its ID a mention.
 - **ID**: the first non-blank after the keyword on its line, up to whitespace, `@`, `[` or `*/` (`X[sig]` = `X [sig]`; `/* @implements X*/` → `X`). Latin = ASCII letters, digits, `-_.:/#` (`<slug>/ID`, ADR-0026; `ID#SECTION`); else `id_latin` false, counted (ADR-0009). An empty ID (the keyword ends the line or meets `@`, `[`, `*/`) is counted apart, `id_latin` true.
 - **token**: the ID's first byte to whitespace, `[`, `*/`, line end or an `@keyword`: `X@@verifies Y` gives the token `X@` and a `verifies Y` marker.
 - **rev**: `@` right after the ID and 1-9 ASCII digits ending the token (ADR-0018); else (`X@3a`, `X@`, ten digits) no rev and no note.
 - **levels**: optional spaces/tabs, `[`…`]` on the marker's line before a `*/` and the next `@keyword`; items `path|sig|body|deps` (`code-hash.md` "Levels"), lowercase, `,`-separated, spaces/tabs around, one trailing `,` tolerated; canonical order `path, sig, body, deps`. None → `Default` (`[sig, body]`), told apart from declared.
-- **errors**, the first that applies: `unclosed` (no `]` before the line end, `*/` or the next keyword; no note), `unknown` (any other item, empty ones too: `[Sig]`, `[sig body]`, `[,]`), `duplicate`, `empty` (`[]`, `[ ]`). Never fatal: relation, ID, rev, note kept; levels `Invalid`, untrusted, never the default; a fixed category, never file text.
-- **note**: text after `]` (or `ID[@rev]`), trimmed, `*/` stripped, to the next keyword; a later `[` is note text (`X see [docs]` → that note, `Default`).
+- **errors**, the first that applies: `unclosed` (no `]` before the line end, `*/` or the next keyword; no note; the head ends where the list stops, so a keyword there starts the next marker, `// @implements X [sig see @verifies Y` → `X` `unclosed` and `Y`, and after a `*/` a keyword is prose, `// @implements X [sig */ @verifies Y` → no `Y`), `unknown` (any other item, empty ones too: `[Sig]`, `[sig body]`, `[,]`), `duplicate`, `empty` (`[]`, `[ ]`). Never fatal: relation, ID, rev, note kept; levels `Invalid`, untrusted, never the default; a fixed category, never file text.
+- **note**: text after `]` (or `ID[@rev]`), trimmed, `*/` stripped, to the line end, a keyword in it prose (`// @implements X see @verifies Y` → one marker, note `see @verifies Y`); none when only blanks precede the next marker; a later `[` is note text (`X see [docs]` → that note, `Default`).
 - Linear: the level scan never leaves the marker's line.
 
 ## RON binding
@@ -63,11 +64,13 @@ Two siblings of one struct or map whose segments render alike (cut at the cap, w
 
 `ron` stdout: `markers.ambiguous` (`{grammar: null, lexer}`; `nested` counts `Path` only), `markers.id_empty`, `markers.levels` `{default, declared, invalid}`, `detail.levels_invalid` `{<category>: n}`, `detail.colliding_groups`. `markers.json` rows: `levels` (the effective list, `["sig","body"]` for the default; `null` only when invalid), `levels_state` (`default`, `declared`, a category), `ambiguous` (`lexer` keeps the path text). The removed grammar path's fields stay: `false` / `null`, `recommendation` `lexer`.
 
+`code-index` stdout (the rest: `symbol-index.md` "AC-10 measurement"): `result.markers` `{total, prose_keywords}`, the stored markers and the keywords (whitespace or the text's end after) outside a marker position in every comment of the walked `.rs` (the binding walk's) and `.ron` (the lexer's) files; a file not UTF-8 or without a tree skipped; that scan parses each `.rs` once more, outside every timed section.
+
 v3 levels, fingerprints and the RON value hash (`result.levels`, `result.value_hash`, `levels-unstable.json`): `code-hash-eval.md`.
 
 ## API
 
-`specengine_code`: `TargetSource`, `Target`, `PackageTargets`, `Unit {kind: UnitKind, name}`, `FileRole::{CrateRoot(unit), Module(unit, path), Unrooted}` (unit `None` = primary), `file_role`, `TargetIndex`, `layout_targets`, `QPath.unit`; `Marker.levels: Levels::{Default, Declared(Vec<Level>), Invalid(LevelError)}` (`effective()`, `state()`), `Level`, `DEFAULT_LEVELS`, `LevelError::as_str`; `Anchor::Ambiguous`, `RonAnalysis.colliding_groups`. Eval: `ast_hash::targets::tables(root, label, packages, run_end)`.
+`specengine_code`: `TargetSource`, `Target`, `PackageTargets`, `Unit {kind: UnitKind, name}`, `FileRole::{CrateRoot(unit), Module(unit, path), Unrooted}` (unit `None` = primary), `file_role`, `TargetIndex`, `layout_targets`, `QPath.unit`; `Marker.levels: Levels::{Default, Declared(Vec<Level>), Invalid(LevelError)}` (`effective()`, `state()`), `Level`, `DEFAULT_LEVELS`, `LevelError::as_str`; `prose_keywords_in(comment) -> usize` (its keyword occurrences minus its markers); `Anchor::Ambiguous`, `RonAnalysis.colliding_groups`. Eval: `ast_hash::targets::tables(root, label, packages, run_end)`.
 
 ## Measured
 

@@ -57,19 +57,22 @@ use crate::{
 // ------------------------------------------------------------------ the scratch
 
 /// The configured fixtures: every `fixtures/*/specengine.toml`.
-const FIXTURES: [&str; 24] = [
+const FIXTURES: [&str; 27] = [
     "anchor-states",
     "auto-mini",
     "card-press",
     "code-a",
     "code-bevy",
+    "code-claims",
     "code-index",
     "corpus-mini",
+    "file-claims",
     "flow-aside",
     "flow-gaps",
     "flow-hire",
     "flow-relay",
     "impact",
+    "marker-position",
     "parent-ref",
     "plant-diary",
     "promote-mini",
@@ -1080,13 +1083,16 @@ per_fixture! {
     sr0_differential_card_press, ac12_subset_card_press => "card-press";
     sr0_differential_code_a, ac12_subset_code_a => "code-a";
     sr0_differential_code_bevy, ac12_subset_code_bevy => "code-bevy";
+    sr0_differential_code_claims, ac12_subset_code_claims => "code-claims";
     sr0_differential_code_index, ac12_subset_code_index => "code-index";
     sr0_differential_corpus_mini, ac12_subset_corpus_mini => "corpus-mini";
+    sr0_differential_file_claims, ac12_subset_file_claims => "file-claims";
     sr0_differential_flow_aside, ac12_subset_flow_aside => "flow-aside";
     sr0_differential_flow_gaps, ac12_subset_flow_gaps => "flow-gaps";
     sr0_differential_flow_hire, ac12_subset_flow_hire => "flow-hire";
     sr0_differential_flow_relay, ac12_subset_flow_relay => "flow-relay";
     sr0_differential_impact, ac12_subset_impact => "impact";
+    sr0_differential_marker_position, ac12_subset_marker_position => "marker-position";
     sr0_differential_parent_ref, ac12_subset_parent_ref => "parent-ref";
     sr0_differential_plant_diary, ac12_subset_plant_diary => "plant-diary";
     sr0_differential_promote_mini, ac12_subset_promote_mini => "promote-mini";
@@ -1937,6 +1943,7 @@ fn whole_read(place: &Place, command: &str, reference: &str) -> String {
                 reference: Some(reference.to_owned()),
                 symbol: None,
                 since: None,
+                task: None,
                 depth: None,
                 git: place.git.clone(),
             },

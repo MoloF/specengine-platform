@@ -453,6 +453,13 @@
 //! .../references?on=`) and `BlobStored` (10, `PUT .../blobs`), from a local
 //! daemon of their own over a git copy of spec-a. M: a key the route adds or
 //! drops.
+//!
+//! docs/features/claims-coverage.md "Data" (RM-0156), CV3: `UnboundCounts`
+//! gains `coverage` last (5 keys); two sets more, 195 in all, last:
+//! `UnboundCoverage` (`{code, tests}`) and `CoverageGroup` (`{selected,
+//! bound, percent}`), from `GET health` on `code-health` (its rule by
+//! `configures` alone: `code` an object, `tests` null). M: a set left out
+//! of the fixture.
 
 mod common;
 mod task_state;
@@ -2268,6 +2275,16 @@ fn daemon_key_sets() -> Vec<(&'static str, Vec<String>)> {
     );
     let assumed_nodes = objects(&with_object(&assumes_rows, "node"), "node");
     let unbound_markers = items(&unbound_rows, "markers");
+    // docs/features/claims-coverage.md CV3: row 5's coverage and its one
+    // group that is an object (code-health lists `configures` alone).
+    let unbound_coverages = objects(&objects(&unbound_measured, "counts"), "coverage");
+    assert!(
+        unbound_coverages
+            .iter()
+            .all(|coverage| coverage.ends_with(",\"tests\":null}")),
+        "code-health's rule lists no tests relation: {unbound_coverages:?}"
+    );
+    let coverage_groups = objects(&unbound_coverages, "code");
     let binding_rows = items(&code_package, "bindings");
     assert!(
         !binding_rows.is_empty(),
@@ -3273,6 +3290,15 @@ fn daemon_key_sets() -> Vec<(&'static str, Vec<String>)> {
         ),
         // docs/canon/work-references-promotion-surfaces.md "Documents and text", set 193.
         ("InSpec", one_key_set("InSpec", &in_spec, keys_of)),
+        // docs/features/claims-coverage.md "Data", sets 194 and 195.
+        (
+            "UnboundCoverage",
+            one_key_set("UnboundCoverage", &unbound_coverages, keys_of),
+        ),
+        (
+            "CoverageGroup",
+            one_key_set("CoverageGroup", &coverage_groups, keys_of),
+        ),
     ]
 }
 
@@ -3635,7 +3661,7 @@ fn ac09_the_daemons_key_sets_are_fixtures_daemon_keys_json() {
     let names: Vec<&str> = sets.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         names.len(),
-        193,
+        195,
         "{names:?} (health-left: 41 -> 44; rev-discipline: 45; drift-queue: 46; \
          health-code: 56; roadmap-screen: 66; bundle-bindings: 67; tested-reads: 68; \
          health-drift: 74; ui-node-bindings: 76; lock-diff: 81; flow-read: 86; \
@@ -3647,7 +3673,7 @@ fn ac09_the_daemons_key_sets_are_fixtures_daemon_keys_json() {
          delivery-timeline: 148; usage-orphans: 151; scope-rings: 154; corpus-map: 160; \
          auto-feed: 168; hub-auto: 169; doc-library: 174; department-practices: 176; \
          specengine-guide: 181; comments: 187; work-references: 192; \
-         reference-promotion: 193)"
+         reference-promotion: 193; claims-coverage: 195)"
     );
     let counts: Vec<(&str, usize)> = sets[6..15]
         .iter()
@@ -3890,7 +3916,11 @@ fn ac09_the_daemons_key_sets_are_fixtures_daemon_keys_json() {
             "AssumedNode",
             &["id", "path", "line", "status", "successor", "proposals"],
         ),
-        ("UnboundCounts", &["rules", "selected", "bound", "unbound"]),
+        // docs/features/claims-coverage.md "Data": `coverage` last.
+        (
+            "UnboundCounts",
+            &["rules", "selected", "bound", "unbound", "coverage"],
+        ),
         (
             "UnboundRow",
             &[
@@ -5019,7 +5049,7 @@ fn ac09_the_daemons_key_sets_are_fixtures_daemon_keys_json() {
         ]
     );
     // docs/canon/work-references-promotion-surfaces.md "Documents and text": `InSpec`,
-    // set 193, last.
+    // set 193.
     assert_eq!(
         sets[192],
         (
@@ -5032,7 +5062,29 @@ fn ac09_the_daemons_key_sets_are_fixtures_daemon_keys_json() {
             ]
         )
     );
-    assert_eq!(sets.len(), 193);
+    // docs/features/claims-coverage.md "Data", CV3: `UnboundCounts` gains
+    // `coverage` last; `UnboundCoverage` and `CoverageGroup`, sets 194 and
+    // 195, last.
+    let unbound_counts = sets
+        .iter()
+        .find(|(name, _)| *name == "UnboundCounts")
+        .expect("UnboundCounts");
+    assert_eq!(
+        unbound_counts.1,
+        ["rules", "selected", "bound", "unbound", "coverage"]
+    );
+    let coverage: Vec<(&str, Vec<&str>)> = sets[193..]
+        .iter()
+        .map(|(name, keys)| (*name, keys.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(
+        coverage,
+        [
+            ("UnboundCoverage", vec!["code", "tests"]),
+            ("CoverageGroup", vec!["selected", "bound", "percent"]),
+        ]
+    );
+    assert_eq!(sets.len(), 195);
     // docs/features/doc-library.md DL2: sets 170 to 174, each "Data"'s
     // keys in order.
     let library: Vec<(&str, Vec<&str>)> = sets[169..174]
@@ -5234,8 +5286,8 @@ fn kind_decision_ac_t4_a_decision_is_served_with_the_fixture_key_sets() {
     let sets = fixture.as_object().expect("an object of sets");
     assert_eq!(
         sets.len(),
-        193,
-        "193 sets: 41, health-left's three (docs/features/health-left.md AC-T2), \
+        195,
+        "195 sets: 41, health-left's three (docs/features/health-left.md AC-T2), \
          rev-discipline's `RevisionRow` (TE-3), drift-queue's `DriftEvidence`, \
          health-code's ten (AC-9), roadmap-screen's ten (TE-1), \
          bundle-bindings' `BindingRow` (RD-8), tested-reads' `TestedRow` (TE-5), \
@@ -5255,7 +5307,8 @@ fn kind_decision_ac_t4_a_decision_is_served_with_the_fixture_key_sets() {
          department-practices' two (DP14) and specengine-guide's five (GU6) and \
          comments' six (docs/features/comments.md, HTTP) and work-references' five \
          (docs/features/work-references.md, Documents) and reference-promotion's `InSpec` \
-         (docs/canon/work-references-promotion-surfaces.md, Documents and text)"
+         (docs/canon/work-references-promotion-surfaces.md, Documents and text) and \
+         claims-coverage's two (docs/features/claims-coverage.md, CV3)"
     );
     let set = |name: &str| -> Vec<String> {
         sets[name]
@@ -5429,8 +5482,8 @@ fn kind_amendment_ac_t4_an_amendment_is_served_with_the_fixture_key_sets() {
     let sets = fixture.as_object().expect("an object of sets");
     assert_eq!(
         sets.len(),
-        193,
-        "193 sets: 41, health-left's three (docs/features/health-left.md AC-T2), \
+        195,
+        "195 sets: 41, health-left's three (docs/features/health-left.md AC-T2), \
          rev-discipline's `RevisionRow` (TE-3), drift-queue's `DriftEvidence`, \
          health-code's ten (AC-9), roadmap-screen's ten (TE-1), \
          bundle-bindings' `BindingRow` (RD-8), tested-reads' `TestedRow` (TE-5), \
@@ -5450,7 +5503,8 @@ fn kind_amendment_ac_t4_an_amendment_is_served_with_the_fixture_key_sets() {
          department-practices' two (DP14) and specengine-guide's five (GU6) and \
          comments' six (docs/features/comments.md, HTTP) and work-references' five \
          (docs/features/work-references.md, Documents) and reference-promotion's `InSpec` \
-         (docs/canon/work-references-promotion-surfaces.md, Documents and text)"
+         (docs/canon/work-references-promotion-surfaces.md, Documents and text) and \
+         claims-coverage's two (docs/features/claims-coverage.md, CV3)"
     );
     let set = |name: &str| -> Vec<String> {
         sets[name]

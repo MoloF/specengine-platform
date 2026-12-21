@@ -1306,8 +1306,10 @@ fn kind_interpretation_ac_r12_the_plugin_texts_name_the_kind_and_its_fields() {
     // 0.52.0 since reference-promotion (RM-0138: the `reference` kind);
     // 0.52.1 since its image patch (a version-only bump); 0.52.2 since the
     // CLI's release binaries (a version-only bump); 0.52.3 since the UI
-    // slices' release (RM-0148 to RM-0150, a version-only bump).
-    assert_eq!(manifest["version"], "0.52.3");
+    // slices' release (RM-0148 to RM-0150, a version-only bump); 0.53.0
+    // since bundle-claims (RM-0152: layer 11 `claims`, `claims_summary`);
+    // 0.53.1 since claims-rules (RM-0155: texts only, no key).
+    assert_eq!(manifest["version"], "0.53.1");
     // The fields are `propose_change`'s properties on the wire.
     let mut session = Session::open(Era::Stateless, &[], None, Home::Fresh);
     let list = session.tools();
@@ -1441,8 +1443,10 @@ fn kind_decision_ac_r11_ask_owner_and_spec_author_send_a_decision() {
     // 0.52.0 since reference-promotion (RM-0138: the `reference` kind);
     // 0.52.1 since its image patch (a version-only bump); 0.52.2 since the
     // CLI's release binaries (a version-only bump); 0.52.3 since the UI
-    // slices' release (RM-0148 to RM-0150, a version-only bump).
-    assert_eq!(manifest["version"], "0.52.3");
+    // slices' release (RM-0148 to RM-0150, a version-only bump); 0.53.0
+    // since bundle-claims (RM-0152: layer 11 `claims`, `claims_summary`);
+    // 0.53.1 since claims-rules (RM-0155: texts only, no key).
+    assert_eq!(manifest["version"], "0.53.1");
     // The names are the server's.
     let mut session = Session::open(Era::Stateless, &[], None, Home::Fresh);
     let list = session.tools();
@@ -1586,7 +1590,7 @@ fn kind_amendment_ac_r12_propose_spec_change_teaches_the_amendment() {
     )
     .expect("JSON");
     assert_eq!(
-        manifest["version"], "0.52.3",
+        manifest["version"], "0.53.1",
         "W36: 0.5.0 -> 0.6.0; norm-hash: 0.7.0; spec-lock: 0.7.1; rev-discipline: 0.7.2; \
          drift-queue: 0.8.0; code-tools: 0.9.0; bevy-roles-reads: 0.10.0; \
          roadmap-surfaces: 0.11.0; check-binding: 0.12.0; show-bindings: 0.13.0; \
@@ -1615,7 +1619,8 @@ fn kind_amendment_ac_r12_propose_spec_change_teaches_the_amendment() {
          work-references (`list_references`, `get_reference`, `add_reference`, \
          `references`): 0.51.0; reference-promotion (`propose_change`'s `reference` kind, \
          `reference_id`, `name`): 0.52.0; its image patch: 0.52.1; the CLI's release binaries: 0.52.2; \
-         the UI slices' release (RM-0148 to RM-0150): 0.52.3"
+         the UI slices' release (RM-0148 to RM-0150): 0.52.3; bundle-claims (layer 11 \
+         `claims`, `claims_summary`): 0.53.0; claims-rules (RM-0155, texts only, no key): 0.53.1"
     );
     let mut session = Session::open(Era::Stateless, &[], None, Home::Fresh);
     let list = session.tools();
@@ -2081,10 +2086,13 @@ fn impact_implement_names_get_impact() {
         .splitn(3, "---\n")
         .nth(2)
         .expect("a front-matter and a body");
-    // 3 912 since docs/features/work-references.md (the references sentence).
+    // 3 912 since docs/features/work-references.md (the references sentence);
+    // 4 011 since docs/features/task-claims.md (step 6's `task_id`, the
+    // outside rules); 4 094 since docs/features/claims-rules.md (step 4's
+    // `find_symbols`, the outside claims in `report_run`'s `summary`).
     assert_eq!(
         body.len(),
-        3_912,
+        4_094,
         "the body's bytes as docs/features/tested-reads.md measures them (3 414 before)"
     );
     assert!(body.len() <= 4096, "the body is {} bytes", body.len());
@@ -2126,28 +2134,43 @@ fn impact_implement_names_get_impact() {
 // --------------------------------------------------- impact-since (7b-2)
 
 /// docs/features/impact-since.md "MCP, INSTRUCTIONS, plugin 0.16.0":
-/// `implement`'s step 6, verbatim.
+/// `implement`'s step 6, verbatim, until task-claims.
 const IMPACT_SINCE_STEP_6: &str = "6. **Report the run.** First call `get_impact` once with `since` the commit your work started from: run the tests it lists and name its open tasks. Then call `report_run` with the `task_id`, its `outcome`, a `summary` of what the run did and the `changed_files`. The task stays in progress after the report, and its writes still pass.";
+
+/// docs/features/task-claims.md TC8: `implement`'s step 6 since the slice,
+/// verbatim as the rust-developer wrote it (the spec gives no text): the
+/// reverse check by `task_id`, the outside rules named in the report.
+/// claims-rules (RM-0155, RU2): the outside claims go in `report_run`'s
+/// `summary`, with what the run did about each.
+const TASK_CLAIMS_STEP_6: &str = "6. **Report the run.** First call `get_impact` once with the `task_id`: it compares the code since approval with the task's context. Run the tests it lists and name its open tasks. Then call `report_run` with the `task_id`, its `outcome`, a `summary` of what the run did, naming each rule listed as `outside` that context and what you did about it, and the `changed_files`. The task stays in progress after the report, and its writes still pass.";
 
 /// docs/features/impact-since.md "MCP, INSTRUCTIONS, plugin 0.16.0" (Q-J):
 /// `implement`'s step 6 is the spec's text word for word, once, right
 /// after check-binding's step 5 and before step 7 (`complete_task`); it
 /// backticks `get_impact`, `since` and `report_run`; the body 3 414 bytes,
 /// within 4 096; `implement` stays the one skill naming `get_impact`. M:
-/// the step reworded; `since` unnamed.
+/// the step reworded; `since` unnamed. Since docs/features/task-claims.md
+/// (TC8) the step is [`TASK_CLAIMS_STEP_6`], `get_impact` called with the
+/// `task_id` in place of `since` ([`IMPACT_SINCE_STEP_6`] gone), the body
+/// 4 011 bytes; since docs/features/claims-rules.md (RU2) the outside rules
+/// in `report_run`'s `summary`, the body 4 094 bytes.
 #[test]
 fn impact_since_implement_reports_with_since() {
     let skills = committed();
     let implement = &skills["implement"];
     let lines: Vec<&str> = implement.lines().collect();
+    assert!(
+        !lines.contains(&IMPACT_SINCE_STEP_6),
+        "impact-since's step 6 replaced"
+    );
     let step = lines
         .iter()
-        .position(|line| *line == IMPACT_SINCE_STEP_6)
-        .expect("the spec's step 6, word for word");
+        .position(|line| *line == TASK_CLAIMS_STEP_6)
+        .expect("task-claims' step 6, word for word");
     assert_eq!(
         lines
             .iter()
-            .filter(|line| **line == IMPACT_SINCE_STEP_6)
+            .filter(|line| **line == TASK_CLAIMS_STEP_6)
             .count(),
         1,
         "once"
@@ -2158,7 +2181,7 @@ fn impact_since_implement_reports_with_since() {
         "before step 7: {}",
         lines[step + 1]
     );
-    for span in ["get_impact", "since", "report_run"] {
+    for span in ["get_impact", "task_id", "outside", "report_run"] {
         assert!(
             backticked(lines[step]).iter().any(|named| named == span),
             "step 6 backticks {span}"
@@ -2178,20 +2201,22 @@ fn impact_since_implement_reports_with_since() {
         .splitn(3, "---\n")
         .nth(2)
         .expect("a front-matter and a body");
-    // 3 912 since docs/features/work-references.md (the references sentence).
-    assert_eq!(body.len(), 3_912, "tested-reads' figure (3 414 before)");
+    // 3 912 since docs/features/work-references.md (the references sentence);
+    // 4 011 since docs/features/task-claims.md; 4 094 since
+    // docs/features/claims-rules.md.
+    assert_eq!(body.len(), 4_094, "tested-reads' figure (3 414 before)");
     assert!(body.len() <= 4096);
     // M: the step reworded.
     let reworded = edited(
         &skills,
         "implement",
-        "with `since` the commit",
-        "with the commit",
+        "once with the `task_id`: it compares",
+        "once with the commit: it compares",
     );
     assert!(
         !reworded["implement"]
             .lines()
-            .any(|line| line == IMPACT_SINCE_STEP_6),
+            .any(|line| line == TASK_CLAIMS_STEP_6),
         "the mutation is seen"
     );
 }
@@ -2258,8 +2283,10 @@ fn read_spec_names_the_bindings_read() {
 }
 
 /// docs/features/bundle-bindings.md "Descriptions and plugin 0.14.0":
-/// `read-spec`'s step 1, word for word.
-const READ_SPEC_BUNDLE_STEP: &str = "1. **The bundle first.** Call `get_context_bundle` with the IDs (or root-relative `.md` paths) your task names, in `node_ids`. One answer holds the targets, their open questions, ancestors, criteria, the code bound to them with each binding's `sync`, decisions, neighbours, terms and the tests bound to them or their criteria; what did not fit the budget is named by ID (a binding by its symbol, else its file) with its cost.";
+/// `read-spec`'s step 1, word for word; since docs/features/bundle-claims.md
+/// (plugin 0.53.0) it names layer 11, "the other rules their code claims",
+/// last, and "what did not fit the budget" lost "the budget".
+const READ_SPEC_BUNDLE_STEP: &str = "1. **The bundle first.** Call `get_context_bundle` with the IDs (or root-relative `.md` paths) your task names, in `node_ids`. One answer holds the targets, their open questions, ancestors, criteria, the code bound to them with each binding's `sync`, decisions, neighbours, terms, the tests bound to them or their criteria and the other rules their code claims; what did not fit is named by ID (a binding by its symbol, else its file) with its cost.";
 
 /// docs/features/bundle-bindings.md "Descriptions and plugin 0.14.0":
 /// `read-spec`'s step 1 names the bundle's code bindings and tests (the
@@ -2291,8 +2318,13 @@ fn read_spec_names_the_bundles_code_and_tests() {
     let step = READ_SPEC_BUNDLE_STEP;
     let place = |words: &str| step.find(words).unwrap_or_else(|| panic!("{words}"));
     assert!(
-        place("criteria, the code bound") < place("decisions, neighbours, terms and the tests"),
-        "the code between criteria and decisions, the tests last"
+        place("criteria, the code bound") < place("decisions, neighbours, terms, the tests"),
+        "the code between criteria and decisions, then the tests"
+    );
+    // docs/features/bundle-claims.md: the claims last, as layer 11.
+    assert!(
+        place("terms, the tests") < place("the other rules their code claims"),
+        "the claims after the tests"
     );
     for word in STATE_WORDS {
         assert!(!has_word(text, word), "{word:?} in read-spec");
@@ -2301,7 +2333,7 @@ fn read_spec_names_the_bundles_code_and_tests() {
     assert!(body.len() <= 4096, "the body is {} bytes", body.len());
     assert_eq!(
         text.len(),
-        4_272,
+        4_265,
         "SKILL.md's bytes: 3 720 as docs/features/tested-reads.md measures them (3 444 before), \
          154 more since docs/features/flow-read.md (the `get_flow` line), 214 more since \
          docs/features/card-store.md (the cards bullet), 172 more since \
@@ -2314,7 +2346,9 @@ fn read_spec_names_the_bundles_code_and_tests() {
          second sentence), 2 more since docs/features/department-practices.md (the card \
          sentence names practices), 20 fewer since docs/features/specengine-guide.md (the \
          `get_guide` bullet in, two sentences shortened), 18 more since \
-         docs/features/comments.md (the `list_comments` bullet in, four phrases out)"
+         docs/features/comments.md (the `list_comments` bullet in, four phrases out), 7 \
+         fewer since docs/features/bundle-claims.md (step 1 names the claims, the `refs` \
+         bullet and \"the budget\" trimmed)"
     );
     let reworded = edited(
         &skills,
@@ -2428,14 +2462,21 @@ fn tested_reads_skills_name_tested() {
         // department-practices (RM-0128): 2 more, the card sentence names
         // practices; specengine-guide (RM-0129, GU12): 20 fewer, the
         // `get_guide` bullet in, two sentences shortened; comments (RM-0136):
-        // 18 more, the `list_comments` bullet in, four phrases out.
-        (4_091, 4_272),
+        // 18 more, the `list_comments` bullet in, four phrases out;
+        // bundle-claims (RM-0152): 7 fewer, step 1 names the claims, the
+        // `refs` bullet and "the budget" trimmed.
+        (4_084, 4_265),
         "read-spec's bytes"
     );
-    // work-references (RM-0137): 230 more, the references sentence.
+    // work-references (RM-0137): 230 more, the references sentence;
+    // task-claims (RM-0153, TC8): 99 more, step 6 calls `get_impact` with the
+    // `task_id` and names the rules it lists outside; claims-rules (RM-0155,
+    // RU2): 83 more, step 4 reads the claims with `find_symbols` and the
+    // item's `file`, step 6 puts the outside claims in `report_run`'s
+    // `summary`, four trims.
     assert_eq!(
         (body(implement), implement.len()),
-        (3_912, 4_153),
+        (4_094, 4_335),
         "implement's bytes"
     );
     // M: the bullet reworded.
@@ -2799,8 +2840,10 @@ fn spec_ids_propose_spec_change_names_the_other_range() {
     // 0.49.2 since the patch of write-memory (RM-0132); 0.49.3 since the
     // patch of mixed-load-memory (RM-0134); 0.50.0 since comments (RM-0136);
     // 0.51.0 since work-references (RM-0137); 0.52.0 since reference-promotion
-    // (RM-0138); 0.52.1, 0.52.2 and 0.52.3, version-only bumps.
-    assert_eq!(manifest["version"], "0.52.3");
+    // (RM-0138); 0.52.1, 0.52.2 and 0.52.3, version-only bumps; 0.53.0 since
+    // bundle-claims (RM-0152); 0.53.1 since claims-rules (RM-0155, texts
+    // only).
+    assert_eq!(manifest["version"], "0.53.1");
 }
 
 /// docs/features/departments.md (RM-0096) D12: the sentence `read-spec`'s
@@ -2834,8 +2877,9 @@ fn departments_dp4_read_spec_gives_the_web_ui_s_words() {
     // (GU12): the `get_guide` bullet in, `find_symbols`' glosses and the cut
     // answer's sentence shortened, 20 fewer: 4 073 and 4 254; 4 091 and 4 272
     // since docs/features/comments.md (the `list_comments` bullet in, four
-    // phrases out).
-    assert_eq!((body(read_spec), read_spec.len()), (4_091, 4_272));
+    // phrases out); 4 084 and 4 265 since docs/features/bundle-claims.md
+    // (7 fewer: step 1 names the claims, two trims).
+    assert_eq!((body(read_spec), read_spec.len()), (4_084, 4_265));
     assert!(body(read_spec) <= 4096);
     let last = bullets(read_spec).last().cloned().expect("a bullet");
     assert!(
@@ -2957,8 +3001,9 @@ fn card_context_cc9_read_spec_names_the_context_key() {
         .expect("a front-matter and a body");
     // 4 093 and 4 274 since docs/features/department-practices.md; 4 073
     // and 4 254 since docs/features/specengine-guide.md (20 fewer); 4 091 and
-    // 4 272 since docs/features/comments.md.
-    assert_eq!((body.len(), read_spec.len()), (4_091, 4_272));
+    // 4 272 since docs/features/comments.md; 4 084 and 4 265 since
+    // docs/features/bundle-claims.md.
+    assert_eq!((body.len(), read_spec.len()), (4_084, 4_265));
     assert!(body.len() <= 4096);
     assert_eq!(read_spec.matches(READ_SPEC_CONTEXT.trim_start()).count(), 1);
     let cards = bullets(read_spec)
@@ -3410,4 +3455,94 @@ fn collision_pass_cp9_check_collisions_teaches_the_pass() {
         "the report is no `contradicts`",
         "partial",
     );
+}
+
+// ------------------------------------------------ task-claims (RM-0153)
+
+/// The sentences of `implement`'s numbered step reporting the run (the
+/// line opening with a digit and `. ` that names `report_run`) which name
+/// both `get_impact` and `task_id` in backticks.
+fn impact_with_task_id(implement: &str) -> Vec<String> {
+    implement
+        .lines()
+        .filter(|line| {
+            line.split_once(". ")
+                .is_some_and(|(number, _)| number.parse::<u32>().is_ok())
+                && line.contains("`report_run`")
+        })
+        .flat_map(|line| line.split(". "))
+        .filter(|sentence| {
+            let named = backticked(sentence);
+            named.iter().any(|span| span == "get_impact")
+                && named.iter().any(|span| span == "task_id")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// docs/features/task-claims.md TC8 ("Description and interactions": the
+/// plugin's `implement` skill passes `task_id` at its impact step): the
+/// step reporting the run calls `get_impact` with the task's `task_id` in
+/// one sentence, once; `implement`'s body stays within 4 096 bytes. The
+/// `PINS` entry and the version are `plugin_files.rs`'
+/// `ac10_the_content_and_version_are_the_last_pin`. M: that sentence back
+/// to `since` alone.
+#[test]
+fn task_claims_implement_passes_task_id_to_get_impact() {
+    let skills = committed();
+    let implement = &skills["implement"];
+    let found = impact_with_task_id(implement);
+    assert_eq!(
+        found.len(),
+        1,
+        "one sentence of the run's report step calls `get_impact` with `task_id`: {found:?}"
+    );
+    let body = implement
+        .splitn(3, "---\n")
+        .nth(2)
+        .expect("a front-matter and a body");
+    assert!(body.len() <= 4096, "implement's body: {} bytes", body.len());
+    // M: the sentence names `since` in place of `task_id`.
+    let sentence = &found[0];
+    let back = sentence.replace("`task_id`", "`since`");
+    let mutated = edited(&skills, "implement", sentence, &back);
+    assert!(
+        impact_with_task_id(&mutated["implement"]).is_empty(),
+        "the mutation is seen"
+    );
+}
+
+/// docs/features/claims-rules.md RU1: `implement`'s and `analyze`'s new
+/// sentences keep AC-08's rules (no digit, no enum value) and stay within
+/// the 4 096-byte body. M: a digit in `implement`'s R3 sentence; a digit in
+/// `analyze`'s `affected_nodes` sentence.
+#[test]
+fn claims_rules_ru1_the_skills_keep_the_content_rules() {
+    let skills = committed();
+    let listed = listed();
+    assert_eq!(skill_text_problems(&skills, &listed), Vec::<String>::new());
+    for skill in ["implement", "analyze"] {
+        let body = skills[skill]
+            .splitn(3, "---\n")
+            .nth(2)
+            .expect("a front-matter and a body");
+        assert!(body.len() <= 4096, "{skill}: {} bytes", body.len());
+    }
+    for (skill, from, to) in [
+        (
+            "implement",
+            "Before editing an item, call `find_symbols`",
+            "Before editing an item, call `find_symbols` 2 times",
+        ),
+        (
+            "analyze",
+            "beyond the targets, in `affected_nodes`.",
+            "beyond the 3 targets, in `affected_nodes`.",
+        ),
+    ] {
+        let mutated = edited(&skills, skill, from, to);
+        let problems = skill_text_problems(&mutated, &listed);
+        assert_names(&problems, &format!("{skill}:"), to);
+        assert_names(&problems, "a digit", to);
+    }
 }

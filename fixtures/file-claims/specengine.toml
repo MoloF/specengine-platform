@@ -1,0 +1,21 @@
+# Fixture corpus file-claims (docs/features/symbols-file-claims.md
+# "Acceptance criteria", SF1-SF3, SF5, SF7, SF10): a harbour game's buoy
+# yard, its lamps and tides written as ECS-style systems, its tuning as RON
+# data. Each place a claim can sit in one file: a marker on a file's module
+# (`//!`), markers on RON values (the root twice, a field written twice, two
+# values on one line whose paths sort against their columns, a first marker
+# line apart from its path's byte order), and markers bound to nothing (one
+# in a function body and one on a broken item in `lamps.rs`, one before the
+# closer in `yard.ron`). `tides.rs` and `calm.ron` hold none of these, so
+# their answers stay as before. The prefix and kind are code-a's (`LAW`,
+# `law`), so the fixture adds no project word. What the reads must give:
+# `expected.json`.
+
+[project]
+slug = "buoy-yard"
+
+[ids]
+LAW = { kind = "law", shape = "name" }
+
+[code]
+roots = ["crates", "data"]

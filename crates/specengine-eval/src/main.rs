@@ -11,6 +11,7 @@ mod ast_hash;
 mod bevy;
 mod census;
 mod check;
+mod claims;
 mod code_index;
 mod constants;
 mod harness;
@@ -128,6 +129,16 @@ enum Measurement {
     /// differ in `--out/write-cost/<label>/differ.json`. Config from
     /// `specengine.toml` at the corpus root.
     WriteCost(WriteCostArgs),
+    /// How many of the rules the code claims reach an agent
+    /// (`docs/features/claims-recall.md`): for each real task of `--tasks`
+    /// (between its base and head worktrees of a scratch clone) and one
+    /// synthetic task per anchored `implements` or `configures` binding
+    /// at the head, at budgets 2000 and 10000, the claims before (the
+    /// bundle's layers 1-10) and after (its claims, the affected nodes),
+    /// per scope; `spec impact --task`'s outside list against a
+    /// recomputation. `[ids]`, `[paths]` and `[code]` from `--scheme`;
+    /// under a pilot label `SPECENGINE_CODE_ROOTS_A` / `_B` give the roots.
+    Claims(ClaimsArgs),
     /// Syntactic Bevy registration detector; with `--dump`, compared against a
     /// `bevy_dev_tools::schedule_data` dump (`app_data.ron`) (05 §5.1).
     #[command(alias = "bevy")]
@@ -255,6 +266,38 @@ pub struct WriteCostArgs {
     /// The sample's seed.
     #[arg(long, value_name = "S", default_value_t = 0)]
     pub seed: u64,
+}
+
+/// `claims`: the shared arguments plus the scheme, the tasks file and the
+/// binary whose bundles are counted.
+#[derive(Args, Clone)]
+pub struct ClaimsArgs {
+    #[command(flatten)]
+    pub common: CommonArgs,
+    /// `specengine.toml` giving `[project]`, `[ids]`, `[paths]` and
+    /// `[code]`; read-only. Default: `SPECENGINE_SCHEME_A` / `_B` for
+    /// `--label pilot-a` / `pilot-b` when set, else `specengine.toml` at
+    /// the corpus root; `SPECENGINE_CODE_ROOTS_A` / `_B` (and
+    /// `SPECENGINE_CODE_FRAMEWORKS_A` / `_B`) replace its `[code]`. Missing
+    /// or invalid: refused (exit 2) with `file:line: message`.
+    #[arg(long, value_name = "TOML")]
+    pub scheme: Option<PathBuf>,
+    /// The tasks file (`[[task]]`: `label`, `targets`, `affected`,
+    /// `disciplines`, `base`, `head`), outside the repository. Default:
+    /// `SPECENGINE_CLAIMS_TASKS_A` / `_B` for `--label pilot-a` / `pilot-b`
+    /// when set; the fixture's `tasks.toml` without `--pilot`; none: no
+    /// real task.
+    /// Invalid, or a revision naming no commit: refused (exit 2) with
+    /// `file:line: message`.
+    #[arg(long, value_name = "TOML")]
+    pub tasks: Option<PathBuf>,
+    /// A `spec` binary whose `spec bundle --json` answers give before and
+    /// after (another build's, say), read under a scratch `HOME` of its
+    /// own, each call within `--timeout`; default the library of this
+    /// build.
+    /// `spec impact --task` is always this build's.
+    #[arg(long, value_name = "FILE")]
+    pub spec_bin: Option<PathBuf>,
 }
 
 /// `scale`: flags of its own (`docs/features/scale-eval.md`
@@ -498,6 +541,19 @@ fn main() -> ExitCode {
                 write_cost::FIXTURE,
                 move |root: &Path| write_cost::prepare(root, sample, seed),
                 write_cost::run,
+            )
+        }
+        Measurement::Claims(args) => {
+            if let Some(refused) = refuse_config(claims::MEASUREMENT, &args.common) {
+                return refused;
+            }
+            let run_label = harness::label_of(&args.common).to_owned();
+            measure_with(
+                claims::MEASUREMENT,
+                &args.common,
+                claims::FIXTURE,
+                |root: &Path| claims::prepare(root, &args, &run_label),
+                claims::run,
             )
         }
         Measurement::Scale(args) => match scale::prepare(&args) {

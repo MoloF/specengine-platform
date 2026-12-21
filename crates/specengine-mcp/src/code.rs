@@ -55,28 +55,28 @@ result; no LLM inside."
 
 const FIND_SYMBOLS_DESCRIPTION: &str = concat!(
     "The code items a name, a node, a file or a line points at, each with the spec markers \
-bound to it (relation, position, ID and revision states, levels, the nodes it is listed \
-under). The same as `spec symbols QUERY [--limit N] | --node REF | --file PATH | --at \
+bound to it (relation, position, ID and revision states, levels, the nodes it names). The \
+same as `spec symbols QUERY [--limit N] | --node REF | --file PATH | --at \
 PATH:LINE`: content is the command's output (its note and warning lines first), \
 structuredContent its --json document. Needs a `[code]` table in the project's config: \
 without one, an error result naming it.
 
 query: a qualified path, a suffix of one, a bare name or a layer C moniker, as one value: \
-exact paths first, then monikers, then suffixes, then names (tier); an in-file twin's ` #N` \
-is kept.
+exact paths, monikers, suffixes, then names (tier); an in-file twin's ` #N` is kept.
 node: a REF, any form get_node takes: the items, modules and data paths its markers bind, \
-by path and line.
-file: a root-relative code file the walk reads: its items in source order.
+by path and line, then markers bound to nothing.
+file: a root-relative code file the walk reads: its marked module, items in source order, \
+marked data paths, markers bound to nothing.
 at: PATH:LINE, a root-relative code file and a line from 1, passed as written: the items \
-holding that line, innermost first.
+holding that line, innermost first; a data file: as file.
 limit: with query only: items at most, 1 to 200; absent: 20.
 Give exactly one of query, node, file and at: anything else is an error result naming them.
 
 A target: its qpath, kind, path and lines, signature, layer, mentions and ambiguity (shown, \
 not resolved). While the owner's `spec resolve` snapshot is stored, an item adds its layer C \
 state, moniker and agreement, marked stale once the tree changed; a read never makes one. \
-Zero items is a result, not an error. An answer above 40000 characters is \
-cut, with a tail counting the items not shown. A node REF naming nothing: an error result \
+Zero items is a result. An answer above 40000 characters is cut (file: marked ones \
+first), with a tail counting the rest. A node REF naming nothing: an error result \
 with the reason, and the document. A call that cannot run (no `[code]`, a path the walk does \
 not read, a bad line, a limit out of bounds, an incomplete walk): an error result with its \
 one line. ",
@@ -154,10 +154,10 @@ const QUERY_DOC: &str =
     "A qualified path, a suffix of one, a bare name or a layer C moniker, as one value.";
 
 /// The input schema's description of `find_symbols.node`.
-const NODE_DOC: &str = "A REF, any form get_node takes: the items its markers bind.";
+const NODE_DOC: &str = "A REF, any form get_node takes: the items, modules and data paths its markers bind, then markers bound to nothing.";
 
 /// The input schema's description of `find_symbols.file`.
-const FILE_DOC: &str = "A root-relative code file the walk reads: its items in source order.";
+const FILE_DOC: &str = "A root-relative code file the walk reads: its marked module, items in source order, marked data paths, then markers bound to nothing.";
 
 /// The input schema's description of `find_symbols.at`.
 const AT_DOC: &str = "PATH:LINE: a root-relative code file and a line from 1, passed as written.";

@@ -57,8 +57,8 @@ use specengine_core::lock::{LOCK_FILE, Lock, LockKind, parse_lock};
 use specengine_core::verify::{Class, RowBinding, RowKey};
 use specengine_model::{BindingAnchor, BindingPlace, BindingRow, TestedRow};
 use specengine_store::{
-    CodeFileState, CodeRefs, CodeSelection, GitEnv, SqliteIndex, StoredName, StoredNames,
-    StoredSymbol, VerifyGit,
+    CodeFileState, CodeRefs, CodeSelection, GitEnv, SqliteIndex, StoredMarker, StoredMention,
+    StoredName, StoredNames, StoredSymbol, VerifyGit,
 };
 
 use crate::code_index::{known_frameworks, refresh_code};
@@ -80,13 +80,17 @@ use crate::verify_rows::{
 use crate::{Message, one_line};
 
 /// What a set's judge reads: the project, its `[code]`, the spec corpus
-/// read now (every file read again), the lock, the set's nodes.
+/// read now (every file read again), the lock, the set's nodes; `around`:
+/// the selected files' stored markers and mentions kept (a bundle's main
+/// read alone: its claims, task spec `bundle-claims`), else dropped as
+/// read.
 pub(crate) struct SetScope<'a> {
     pub project: &'a ProjectRoot,
     pub code: &'a CodeConfig,
     pub input: &'a CheckInput,
     pub lock: &'a Lock,
     pub keys: &'a [NodeKey],
+    pub around: bool,
 }
 
 /// The set's rows as judged: the judge's rows kept to the set, each one's
@@ -100,6 +104,12 @@ pub(crate) struct SetJudged {
     /// The partial tree judged: every marker file of the set's nodes
     /// (`spec verify --node`'s `tested` reads their bindings in it).
     pub tree: CodeTree,
+    /// The selected files' stored markers and mentions, by (path, ord):
+    /// the bindings the judge's files were stored with (task spec
+    /// `bundle-claims`: a bundle's claims keep the other nodes' keys the
+    /// set drops); empty unless the scope's `around` asked for them.
+    pub markers: Vec<StoredMarker>,
+    pub mentions: Vec<StoredMention>,
 }
 
 /// Every stored code file of the selection's snapshot (the walk's files,
@@ -132,6 +142,24 @@ pub(crate) struct SetBindings {
     /// unless the rows were judged, and when the blocks could not be (the
     /// note says why).
     pub tested: Option<Vec<SetTested>>,
+    /// What the read's one snapshot stored of its selected files (task
+    /// spec `bundle-claims`): `Some` exactly when `rows` is and the read
+    /// asked for it (a bundle's main read), judged or listed (no judgement
+    /// needed).
+    pub around: Option<SetAround>,
+}
+
+/// A read's snapshot of the code around its set (task spec
+/// `bundle-claims`): the selected files' stored markers and mentions, by
+/// (path, ord), and their stored symbols by path, as the judge bound them
+/// (each selected file BLAKE3-checked): bounded by the selection, never
+/// the project. A bundle keeps the keys of the targets' bound files that
+/// the set drops: its claims.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct SetAround {
+    pub markers: Vec<StoredMarker>,
+    pub mentions: Vec<StoredMention>,
+    pub symbols: BTreeMap<String, Vec<StoredSymbol>>,
 }
 
 /// One `[[tested]]` block of a read and the set nodes it is of (those
@@ -251,16 +279,21 @@ pub(crate) fn judge_set(
         symbols: files.symbols,
         walk: files.walk,
         tree: files.tree,
+        markers: files.markers,
+        mentions: files.mentions,
     })
 }
 
 /// The set's files as read: their partial tree, their stored symbols by
-/// path, the lock cut to the set, and the selection's walk.
+/// path, the lock cut to the set, the selection's walk, and the selected
+/// files' stored markers and mentions.
 struct SetFiles {
     tree: CodeTree,
     symbols: BTreeMap<String, Vec<StoredSymbol>>,
     cut: Lock,
     walk: SetWalk,
+    markers: Vec<StoredMarker>,
+    mentions: Vec<StoredMention>,
 }
 
 /// The selection of the set's files read and checked (see [`judge_set`]).
@@ -279,6 +312,7 @@ fn set_files(
         index,
         messages,
         notes_at,
+        scope.around,
         |refs| selected(refs, &cut, set, corpus),
     )?;
     Ok(SetFiles {
@@ -286,29 +320,36 @@ fn set_files(
         symbols: read.symbols,
         cut,
         walk: read.walk,
+        markers: read.markers,
+        mentions: read.mentions,
     })
 }
 
 /// A selection's files as read: their partial tree, their stored symbols
-/// by path, and the selection's walk.
+/// by path, the selection's walk, and the selected files' stored markers
+/// and mentions.
 struct ReadSelection {
     tree: CodeTree,
     symbols: BTreeMap<String, Vec<StoredSymbol>>,
     walk: SetWalk,
+    markers: Vec<StoredMarker>,
+    mentions: Vec<StoredMention>,
 }
 
 /// The files `select` picks, from one read snapshot of the code index,
 /// each read again and checked against its stored BLAKE3 (a file edited
 /// since the refresh: the code index refreshed once more, its notes in
 /// place of the first's from `notes_at`, and the selection read again;
-/// edited again: a walk gap), bound into a partial tree. Causes: a walk
-/// gap (3), the data directory (8).
+/// edited again: a walk gap), bound into a partial tree; `around`: the
+/// selected files' stored markers and mentions kept, else none. Causes: a
+/// walk gap (3), the data directory (8).
 fn read_selection(
     project: &ProjectRoot,
     code: &CodeConfig,
     index: &mut SqliteIndex,
     messages: &mut Vec<Message>,
     notes_at: usize,
+    around: bool,
     mut select: impl FnMut(&CodeRefs) -> BTreeSet<String>,
 ) -> Result<ReadSelection, RunCause> {
     let mut again = false;
@@ -324,18 +365,38 @@ fn read_selection(
             .unwrap_or_default();
         match fresh_tree(project, &selection) {
             Ok(tree) => {
-                let symbols = selection
-                    .files
+                let CodeSelection { refs, files } = selection;
+                let symbols: BTreeMap<String, Vec<StoredSymbol>> = files
                     .into_iter()
                     .map(|file| (file.path, file.symbols))
                     .collect();
+                // The selected files' markers and mentions alone, and only
+                // when asked: a read holds its selection, never the
+                // project's (the rest freed here, in place, the buffers
+                // shrunk to them).
+                let CodeRefs {
+                    files: walked,
+                    mut markers,
+                    mut mentions,
+                } = refs;
+                if around {
+                    markers.retain(|marker| symbols.contains_key(&marker.path));
+                    mentions.retain(|mention| symbols.contains_key(&mention.path));
+                } else {
+                    markers.clear();
+                    mentions.clear();
+                }
+                markers.shrink_to_fit();
+                mentions.shrink_to_fit();
                 return Ok(ReadSelection {
                     tree,
                     symbols,
                     walk: SetWalk {
-                        files: selection.refs.files,
+                        files: walked,
                         skipped,
                     },
+                    markers,
+                    mentions,
                 });
             }
             Err(Fresh::Gap(gap)) => return Err(walk_gap(&gap)),
@@ -393,20 +454,28 @@ pub(crate) fn judge_every_key(
         index,
         messages,
         notes_at,
+        false,
         |refs| every_key_file(refs, lock),
     )?;
+    // The tree alone lives through the judge: the selection's symbols,
+    // walk, markers and mentions are freed here.
+    let ReadSelection {
+        tree,
+        symbols,
+        walk,
+        markers,
+        mentions,
+    } = read;
+    drop((symbols, walk, markers, mentions));
     let walked = Walked {
         project: scope.project,
         code: scope.code,
         input: scope.input,
-        tree: &read.tree,
+        tree: &tree,
         lock,
     };
     let judged = judge_walk(&walked, git, None)?;
-    Ok(KeysJudged {
-        judged,
-        tree: read.tree,
-    })
+    Ok(KeysJudged { judged, tree })
 }
 
 /// Every lock entry's file and every stored marker's file.
@@ -531,14 +600,15 @@ pub(crate) fn set_bindings(
     input: &CheckInput,
     keys: &[NodeKey],
 ) -> SetBindings {
-    set_bindings_with(project, text, git_env, index, input, keys, &[])
+    set_bindings_with(project, text, git_env, index, input, keys, &[], false)
 }
 
 /// [`set_bindings`], with `tested_also`: more nodes whose blocks the read
 /// shows (the package's criteria refs). They join the judge's keys only
 /// when the lock holds a block: an evidence-free read judges `keys` alone.
 /// A row's set nodes may then hold them: a read keeps its rows by its own
-/// set.
+/// set. `around`: [`SetBindings::around`] kept (a bundle's main read).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn set_bindings_with(
     project: &ProjectRoot,
     text: &str,
@@ -547,6 +617,7 @@ pub(crate) fn set_bindings_with(
     input: &CheckInput,
     keys: &[NodeKey],
     tested_also: &[NodeKey],
+    around: bool,
 ) -> SetBindings {
     let unknown = |cause: RunCause| SetBindings {
         rows: None,
@@ -554,6 +625,7 @@ pub(crate) fn set_bindings_with(
         note: Some(note(&cause)),
         code: None,
         tested: None,
+        around: None,
     };
     let mut messages = Vec::new();
     let ReadOpened {
@@ -599,6 +671,7 @@ pub(crate) fn set_bindings_with(
                 input,
                 lock,
                 keys,
+                around,
             };
             match judge_set(&scope, index, open, &mut messages, 0) {
                 Ok(judged) => {
@@ -628,12 +701,25 @@ pub(crate) fn set_bindings_with(
         causes.push(RunCause::new(CAUSE_GIT, cause.message));
     }
     if causes.is_empty() {
+        let rows = judged.as_ref().map(judged_rows).unwrap_or_default();
+        let (code, kept) = match judged {
+            Some(judged) => {
+                let kept = SetAround {
+                    markers: judged.markers,
+                    mentions: judged.mentions,
+                    symbols: judged.symbols,
+                };
+                (Some(count(judged.walk)), kept)
+            }
+            None => (None, SetAround::default()),
+        };
         return SetBindings {
-            rows: Some(judged.as_ref().map(judged_rows).unwrap_or_default()),
+            rows: Some(rows),
             judged: true,
             note: tested_cause,
-            code: judged.map(|judged| count(judged.walk)),
+            code,
             tested,
+            around: around.then_some(kept),
         };
     }
 
@@ -641,6 +727,7 @@ pub(crate) fn set_bindings_with(
     // its entries as far as its bytes parse.
     let mut rows = None;
     let mut counted = None;
+    let mut kept = None;
     if !causes.iter().any(leaves_no_row) {
         let listing = match lock {
             Some(lock) => lock,
@@ -652,11 +739,13 @@ pub(crate) fn set_bindings_with(
             input,
             lock: &listing,
             keys,
+            around,
         };
         match listed_rows(&scope, index, &mut messages) {
-            Ok((listed, walk)) => {
+            Ok((listed, walk, stored)) => {
                 rows = Some(listed);
                 counted = Some(count(walk));
+                kept = around.then_some(stored);
             }
             Err(cause) => causes.push(cause),
         }
@@ -670,6 +759,7 @@ pub(crate) fn set_bindings_with(
         note: causes.first().map(note),
         code: counted,
         tested: None,
+        around: kept,
     }
 }
 
@@ -783,6 +873,7 @@ pub(crate) fn with_judged_set<T>(
             input,
             lock,
             keys,
+            around: false,
         };
         match judge_set(&scope, index, open, &mut messages, 0) {
             Ok(judged) => answer = Some(then(&judged, open)),
@@ -875,13 +966,14 @@ fn any_lock(project: &ProjectRoot) -> Lock {
 }
 
 /// The set's rows listed, never judged: the selected files' tree and the
-/// cut lock's entries, kept to the set; with the selection's walk. Its
-/// causes: a walk gap (3), the data directory (8).
+/// cut lock's entries, kept to the set; with the selection's walk and its
+/// snapshot's stored code (no judgement needed). Its causes: a walk gap
+/// (3), the data directory (8).
 fn listed_rows(
     scope: &SetScope<'_>,
     index: &mut SqliteIndex,
     messages: &mut Vec<Message>,
-) -> Result<(Vec<SetRow>, SetWalk), RunCause> {
+) -> Result<(Vec<SetRow>, SetWalk, SetAround), RunCause> {
     let project = scope.project;
     let scheme = &project.config.scheme;
     let mut corpus = Corpus::new(scope.input, scheme, &project.config.paths);
@@ -908,7 +1000,12 @@ fn listed_rows(
             })
         })
         .collect();
-    Ok((rows, files.walk))
+    let around = SetAround {
+        markers: files.markers,
+        mentions: files.mentions,
+        symbols: files.symbols,
+    };
+    Ok((rows, files.walk, around))
 }
 
 /// The judged rows as a read shows them.

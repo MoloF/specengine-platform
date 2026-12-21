@@ -3,7 +3,7 @@ class: canon
 tier: 2
 scope: [guide]
 owner: owner
-reviewed: 2026-11-23
+reviewed: 2026-12-20
 summarises: [docs/canon/card-practices.md#the-rule, docs/canon/card-practices.md#disciplines, docs/canon/card-practices.md#caps, docs/canon/card-practices.md#the-card, docs/canon/card-practices.md#the-task-and-the-proposal, docs/canon/hub-team.md#team, docs/canon/auto-mode.md#rule]
 ---
 
@@ -32,7 +32,7 @@ practices: PRA-ART-MODELS
 cited: PRA-ART-NORMALS | Normal maps | docs/spec/practices/art/3d-models.md
 ```
 
-`--context` implies `--practices` and fits the practices into the card's bundle. `spec bundle MEC-LAMP --budget 10000 --discipline art` adds a discipline's practices to any bundle, as its last layer. `spec task show T-0042` prints a `Practices: <n>` section in the brief when a card linking the task has a discipline with practices. `spec library` lists each document's `disciplines`.
+`--context` implies `--practices` and fits the practices into the card's bundle. `spec bundle MEC-LAMP --budget 10000 --discipline art` adds a discipline's practices to any bundle, as its tenth layer. `spec task show T-0042` prints a `Practices: <n>` section in the brief when a card linking the task has a discipline with practices. `spec library` lists each document's `disciplines`.
 
 ### MCP
 
@@ -110,7 +110,7 @@ Each rule is a direct `{#ID}` section of the practice, short enough to quote: on
 
 ### How practices reach the work {#GD-PRACTICES-REACH}
 
-A card's context carries the practices of the card's discipline. An agent task carries the practices of every card that lists it with `--task`. They are read fresh from the index on each call, never cached, and fitted within budget as the bundle's last layer: what does not fit becomes a list of IDs and a count, with a note. A read lists at most 32 practices and 128 rules of each.
+A card's context carries the practices of the card's discipline. An agent task carries the practices of every card that lists it with `--task`. They are read fresh from the index on each call, never cached, and fitted within budget as the bundle's tenth layer: what does not fit becomes a list of IDs and a count, with a note. A read lists at most 32 practices and 128 rules of each.
 
 ### Cite the rule, not its text {#GD-PRACTICES-CITE-RULES}
 

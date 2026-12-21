@@ -16,6 +16,11 @@
 //!   config excludes them and its `spec` does not read them. The guards
 //!   reading them (LG-8: a Cyrillic line turns it red) are
 //!   `specengine-eval`'s `anonymity.rs` and `workspace_names.rs`.
+//! - claims-rules RU4 (docs/features/claims-rules.md, RM-0155), beside
+//!   DP18: `development.md` holds `{#PRA-DEV-CLAIMS}`, read the markers'
+//!   claims before an edit; in DP18's scratch studio-lamp `spec check`
+//!   gives no error and `spec show PRA-DEV-CLAIMS` finds it. M: the rule
+//!   dropped (the text check, and `spec show` in a second scratch copy).
 //! - DP19: under the preset's `[auto]` line enabled (with the `mode` and
 //!   `zones` a rule needs, `docs` covering `docs/**`), `spec auto show`
 //!   leaves a covered `update` of the scene's art practice bound to a live
@@ -310,6 +315,96 @@ fn dp18_the_examples_check_clean_in_a_game_project() {
     assert_eq!(
         shown.json()["practices"][0]["path"],
         copied("art-3d-models.md", "art")
+    );
+}
+
+/// docs/features/claims-rules.md RU4: the read-claims rule's heading.
+const CLAIMS_HEADING: &str = "## Read what the code claims before changing it {#PRA-DEV-CLAIMS}";
+
+/// `development.md` without its `{#PRA-DEV-CLAIMS}` section (the mutation).
+fn without_claims_rule(text: &str) -> String {
+    let start = text.find(CLAIMS_HEADING).expect("the claims rule");
+    let end = text[start + 1..]
+        .find("\n## ")
+        .map_or(text.len(), |at| start + 1 + at + 1);
+    format!("{}{}", &text[..start], &text[end..])
+}
+
+/// What RU4 wants of `development.md`: the `{#PRA-DEV-CLAIMS}` section, its
+/// rule reading the markers' claims before an edit, keeping a claimed
+/// rule's behaviour unless a record is raised, and the review checking the
+/// diff against them.
+fn ru4_problems(text: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !rules(text).0.iter().any(|id| id == "PRA-DEV-CLAIMS") {
+        problems.push("development.md: no {#PRA-DEV-CLAIMS} section".to_owned());
+    }
+    let Some(start) = text.find(CLAIMS_HEADING) else {
+        problems.push(format!("development.md: no {CLAIMS_HEADING:?}"));
+        return problems;
+    };
+    let body = &text[start + CLAIMS_HEADING.len()..];
+    let body = &body[..body.find("\n## ").unwrap_or(body.len())];
+    for phrase in [
+        "reads every rule the markers on that item and elsewhere in its file claim",
+        "A claimed rule the task does not target keeps its behaviour",
+        "a question or a discrepancy",
+        "The review checks the diff against every rule the changed code claims.",
+    ] {
+        if !body.contains(phrase) {
+            problems.push(format!("development.md: PRA-DEV-CLAIMS lacks {phrase:?}"));
+        }
+    }
+    problems
+}
+
+/// docs/features/claims-rules.md RU4, beside DP18: `development.md` holds
+/// the `{#PRA-DEV-CLAIMS}` section; copied with the other three into DP18's
+/// scratch studio-lamp, `spec check` gives no error and `spec show
+/// PRA-DEV-CLAIMS` finds it in the copy. M: the rule dropped (the text
+/// check names it, and in a second scratch project `spec show` no longer
+/// finds it).
+#[test]
+fn claims_rules_ru4_development_holds_the_claims_rule() {
+    let text = example("development.md");
+    assert_eq!(ru4_problems(&text), Vec::<String>::new());
+    let scene = lamp_with_examples("ru4-lamp");
+    let run = spec(&scene, &["check", "--json"]);
+    assert!(run.code == 0 || run.code == 1, "{}", run.show());
+    let errors: Vec<Value> = run.json()["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|finding| finding["severity"] == "error")
+        .cloned()
+        .collect();
+    assert_eq!(errors, Vec::<Value>::new(), "{}", run.show());
+    let shown = spec(&scene, &["--json", "show", "PRA-DEV-CLAIMS"]);
+    shown.code(0);
+    let node = &shown.json()["nodes"][0];
+    assert_eq!(node["path"], copied("development.md", "development"));
+    assert_eq!(
+        node["title"],
+        "Read what the code claims before changing it"
+    );
+
+    // M: the rule dropped.
+    let dropped = without_claims_rule(&text);
+    assert!(!dropped.contains("PRA-DEV-CLAIMS"), "the mutation is seen");
+    assert!(dropped.contains("{#PRA-DEV-TESTS}"), "the next rule kept");
+    assert_names_ru4(&ru4_problems(&dropped), "no {#PRA-DEV-CLAIMS} section");
+    let twin = lamp_with_examples("ru4-lamp-dropped");
+    twin.put(&copied("development.md", "development"), &dropped);
+    twin.commit("Drop the claims rule");
+    let gone = spec(&twin, &["--json", "show", "PRA-DEV-CLAIMS"]);
+    assert_ne!(gone.code, 0, "the dropped rule shows: {}", gone.show());
+}
+
+#[track_caller]
+fn assert_names_ru4(problems: &[String], needle: &str) {
+    assert!(
+        problems.iter().any(|problem| problem.contains(needle)),
+        "want a problem naming {needle:?}, got {problems:#?}"
     );
 }
 

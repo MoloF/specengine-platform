@@ -60,7 +60,7 @@ At typical sizes the counts bind first. At the extremes `get_card` measures 467 
 `spec bundle … --discipline D…`, which is `BundleRequest.disciplines` and MCP `get_context_bundle {disciplines}`. The daemon's `/bundle` takes none.
 - **Layer 10**, `practices` (`spec-cli-bundle.md` "Layers"), heading `## Practices`, form header and text, `via` `null`. A node that is already a candidate in an earlier layer stays there.
 - **Fitting** is unchanged, so a rule that does not fit becomes a tail ID or is counted in `more`.
-- **JSON.** `layers` has ten keys; `practices` is `[]` without disciplines, and then the body, the text and `bundle_hash` are unchanged.
+- **JSON.** `layers.practices` is `[]` without disciplines, and then the body, the text and `bundle_hash` are unchanged.
 - **Refusals**, exit 2: `` `--discipline`: `<d>` is no discipline name ``; `` `--discipline` is given <n> times; a bundle takes at most 16 ``.
 
 ## The card

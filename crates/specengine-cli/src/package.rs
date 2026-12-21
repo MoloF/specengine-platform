@@ -1077,7 +1077,7 @@ fn listing_cards(
 
 /// The disciplines of `cards`: each a discipline name, sorted, each once,
 /// at most [`DISCIPLINES_MAX`].
-fn task_disciplines(cards: &[(String, Option<String>)]) -> Vec<String> {
+pub(crate) fn task_disciplines(cards: &[(String, Option<String>)]) -> Vec<String> {
     let disciplines: BTreeSet<String> = cards
         .iter()
         .filter_map(|(_, discipline)| discipline.clone())

@@ -3,9 +3,14 @@
 //! markers — a QUERY looked up in tiers (`exact`, `suffix`, `name`: the
 //! store's B-tree searches, the name key from `specengine-code`'s
 //! `query_name`), the items, modules and RON paths bound to the nodes a
-//! REF names (`--node`), a file's items in source order (`--file`), the
-//! items covering a line, shortest span first (`--at`). Read-only: the
-//! refreshes write the data directory, nothing else is written.
+//! REF names, then the `file` target of their markers bound to nothing
+//! (`--node`), every marker a file holds (`--file`: its module when a
+//! stored marker binds it, its items in source order, its marked RON
+//! value paths, then one `file` target holding its markers bound to
+//! nothing), the items covering a line, shortest span first (`--at`; a
+//! RON file, whose value spans are not stored: its `--file` targets).
+//! Read-only: the refreshes write the data directory, nothing else is
+//! written.
 //!
 //! - **Order of work**, as `spec refs`: the form, the config (`[code]`,
 //!   else exit 2), `--node`'s REF (every form `spec show` takes; naming
@@ -14,9 +19,13 @@
 //!   (else exit 2), the stored rows; each stored ID judged once
 //!   ([`Corpus::judge`]).
 //! - **Order of rows**: a QUERY's by tier, qpath, path, start line; a
-//!   node's by path, line; a file's by `ord`; a line's by span. Never by
+//!   node's by path, line (in a path the module first, the `file` target
+//!   last); a file's module, items by `ord`, RON paths by first marker
+//!   line then qpath bytes, the `file` target; a line's by span. Never by
 //!   storage order. Targets are printed while the text stays within
-//!   [`OUTPUT_CAP_CHARS`], then `[truncated: <k> symbols not shown]`; the
+//!   [`OUTPUT_CAP_CHARS`] (`--file`, `--at` on a RON file: the marked
+//!   targets kept first, the unmarked items filling the rest, printed in
+//!   the form's order), then `[truncated: <k> symbols not shown]`; the
 //!   JSON holds exactly the printed targets.
 //! - **One snapshot**: the stored markers and the symbols the form reads
 //!   come from one read transaction ([`SqliteIndex::code_snapshot`]), so
@@ -28,7 +37,7 @@
 //!   the rows sitting on it and the rows whose subject it is `linked` or
 //!   `ambiguous` for ([`crate::roles::state`], computed per read), one
 //!   line each after `sig` (counted in the cap with its target) and JSON
-//!   `roles` after `bindings`; a module or a RON target `[]`. An
+//!   `roles` after `bindings`; a module, a RON or a `file` target `[]`. An
 //!   `unlinked` row and a row on nothing show nowhere; a role changes no
 //!   binding, count or exit. Without the list every target's `roles` is
 //!   `null` and the text is as before.
@@ -158,16 +167,20 @@ pub struct SymbolsOutcome {
     /// nothing, and when it holds a state this build does not know (a
     /// warning then says so).
     pub layer_c: Option<SymbolsLayerC>,
+    /// Whether the cap keeps the marked targets first (`--file`, `--at` on
+    /// a RON file): see [`kept`]; else whole targets in order.
+    marked_first: bool,
 }
 
-/// One target: an item, a file's module or a RON value path, every key
-/// present (what the text does not print for a module or a RON path is
-/// `null`).
+/// One target: an item, a file's module, a RON value path or a file's
+/// markers bound to nothing, every key present (what the text does not
+/// print for a module, a RON path or a `file` target is `null`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SymbolTarget {
-    /// `item`, `module` or `ron`.
+    /// `item`, `module`, `ron` or `file`.
     pub target: &'static str,
-    /// An item's or a module's `qpath`; a RON path as `<path>#<field path>`.
+    /// An item's or a module's `qpath`; a RON path as `<path>#<field path>`;
+    /// a `file` target's path.
     pub qpath: String,
     /// An item's bare last segment.
     pub name: Option<String>,
@@ -191,13 +204,13 @@ pub struct SymbolTarget {
     /// Its direct markers, by line and column.
     pub bindings: Vec<SymbolBinding>,
     /// The role rows shown on an item, by layer (`b` first), word, path,
-    /// line, source, `ord`; `[]` on a module or a RON target; `None`
-    /// without `[code] frameworks`.
+    /// line, source, `ord`; `[]` on a module, a RON or a `file` target;
+    /// `None` without `[code] frameworks`.
     pub roles: Option<Vec<SymbolRole>>,
     /// An item's layer C state while a snapshot is stored: the joined
     /// row's (`moniker`, `local`, `none`, `unresolved`, `not_loaded`),
-    /// `unmatched` or `unseen`; `None` without a snapshot and on a module
-    /// or a RON target.
+    /// `unmatched` or `unseen`; `None` without a snapshot and on a module,
+    /// a RON or a `file` target.
     pub c_state: Option<&'static str>,
     /// The shown moniker (`<raw> #<value>` for a collision): a `moniker`
     /// row's only.
@@ -415,35 +428,41 @@ pub fn symbols(
             (targets, total)
         }
         Form::File(path) => {
-            walked(&stored, path)?;
-            let targets = symbols
-                .into_iter()
-                .map(|symbol| item_target(symbol, None, &marks, &mut corpus))
-                .collect::<Result<Vec<_>, _>>()?;
+            let file = walked(&stored, path)?;
+            let targets = file_targets(file, symbols, &marks, &mut corpus)?;
+            outcome.marked_first = true;
             let total = targets.len();
             (targets, total)
         }
         Form::At { path, line } => {
-            walked(&stored, path)?;
-            let mut covering: Vec<StoredSymbol> = symbols
-                .into_iter()
-                .filter(|symbol| {
-                    (symbol.start_line as usize) <= *line && *line <= symbol.end_line as usize
-                })
-                .collect();
-            // Innermost first: an inner item spans fewer lines, else fewer
-            // bytes, else (the same range) comes later in pre-order.
-            covering.sort_by_key(|symbol| {
-                (
-                    symbol.end_line.saturating_sub(symbol.start_line),
-                    symbol.end_byte.saturating_sub(symbol.start_byte),
-                    std::cmp::Reverse(symbol.ord),
-                )
-            });
-            let targets = covering
-                .into_iter()
-                .map(|symbol| item_target(symbol, None, &marks, &mut corpus))
-                .collect::<Result<Vec<_>, _>>()?;
+            let file = walked(&stored, path)?;
+            let targets = if file.lang == LANG_RON {
+                // A RON file is one item, its value spans not stored: any
+                // line gives the file's targets, as `--file`.
+                outcome.marked_first = true;
+                file_targets(file, symbols, &marks, &mut corpus)?
+            } else {
+                let mut covering: Vec<StoredSymbol> = symbols
+                    .into_iter()
+                    .filter(|symbol| {
+                        (symbol.start_line as usize) <= *line && *line <= symbol.end_line as usize
+                    })
+                    .collect();
+                // Innermost first: an inner item spans fewer lines, else
+                // fewer bytes, else (the same range) comes later in
+                // pre-order.
+                covering.sort_by_key(|symbol| {
+                    (
+                        symbol.end_line.saturating_sub(symbol.start_line),
+                        symbol.end_byte.saturating_sub(symbol.start_byte),
+                        std::cmp::Reverse(symbol.ord),
+                    )
+                });
+                covering
+                    .into_iter()
+                    .map(|symbol| item_target(symbol, None, &marks, &mut corpus))
+                    .collect::<Result<Vec<_>, _>>()?
+            };
             let total = targets.len();
             (targets, total)
         }
@@ -633,6 +652,7 @@ impl Form {
             total: 0,
             code: None,
             layer_c: None,
+            marked_first: false,
         };
         match self {
             Self::Query { query, .. } => outcome.query = Some(query.clone()),
@@ -761,6 +781,9 @@ struct Marks<'s> {
     modules: BTreeMap<&'s str, Vec<&'s StoredMarker>>,
     /// (path, field path) → the markers anchored to that RON value.
     ron: BTreeMap<(&'s str, &'s str), Vec<&'s StoredMarker>>,
+    /// path → the markers of that file bound to nothing (`unanchored`,
+    /// `cannot_verify`, and one stored as `file`): its `file` target's.
+    unbound: BTreeMap<&'s str, Vec<&'s StoredMarker>>,
     /// (path, ord) → the mentions bound to that item itself.
     mentions: BTreeMap<(&'s str, u32), usize>,
     /// (path, ord) → the role rows shown on that item, in
@@ -776,6 +799,7 @@ impl<'s> Marks<'s> {
             items: BTreeMap::new(),
             modules: BTreeMap::new(),
             ron: BTreeMap::new(),
+            unbound: BTreeMap::new(),
             mentions: BTreeMap::new(),
             roles: None,
             layer_c: None,
@@ -786,7 +810,7 @@ impl<'s> Marks<'s> {
                 Place::Item(ord) => marks.items.entry((path, ord)).or_default().push(marker),
                 Place::FileModule => marks.modules.entry(path).or_default().push(marker),
                 Place::Ron(field) => marks.ron.entry((path, field)).or_default().push(marker),
-                Place::File | Place::Nothing => {}
+                Place::File | Place::Nothing => marks.unbound.entry(path).or_default().push(marker),
             }
         }
         for mention in &stored.mentions {
@@ -851,7 +875,8 @@ impl<'s> Marks<'s> {
             .map(|shown| shown.get(&(path, ord)).cloned().unwrap_or_default())
     }
 
-    /// A module's or a RON target's roles: `[]` with frameworks listed.
+    /// A module's, a RON or a `file` target's roles: `[]` with frameworks
+    /// listed.
     fn no_roles(&self) -> Option<Vec<SymbolRole>> {
         self.roles.as_ref().map(|_| Vec::new())
     }
@@ -888,18 +913,20 @@ fn symbol_role(role: &StoredRole, state: &'static str, candidates: Option<usize>
     }
 }
 
-/// A target of `--node`, before it is read: what a marker binds.
+/// A target of `--node`, before it is read: what a marker binds, or the
+/// file of a marker bound to nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Bound<'s> {
     Item(&'s str, u32),
     Module(&'s str),
     Ron(&'s str, &'s str),
+    File(&'s str),
 }
 
 /// The targets bound by a marker listed under one of `nodes` (as `spec
-/// refs` lists it), each once, by path, line; an item found by binary
-/// search in `bound_symbols`, the symbols the snapshot's markers are bound
-/// to, by (path, ord).
+/// refs` lists it), each once, by path, line (a file's `file` target last
+/// in its path); an item found by binary search in `bound_symbols`, the
+/// symbols the snapshot's markers are bound to, by (path, ord).
 fn node_targets(
     nodes: &BTreeSet<NodeKey>,
     stored: &CodeRefs,
@@ -918,7 +945,7 @@ fn node_targets(
             Place::Item(ord) => bound.insert(Bound::Item(path, ord)),
             Place::FileModule => bound.insert(Bound::Module(path)),
             Place::Ron(field) => bound.insert(Bound::Ron(path, field)),
-            Place::File | Place::Nothing => false,
+            Place::File | Place::Nothing => bound.insert(Bound::File(path)),
         };
     }
     let mut targets = Vec::with_capacity(bound.len());
@@ -933,46 +960,116 @@ fn node_targets(
                     .ok_or_else(|| unknown_word("binding of a missing item", ITEM))?;
                 item_target(symbol, None, marks, corpus)?
             }
-            Bound::Module(path) => {
-                let module = walked(stored, path)
-                    .ok()
-                    .and_then(|file| file.module.as_ref())
-                    .ok_or_else(|| unknown_word("binding of a file without a name", MODULE))?;
-                let markers = marks.modules.get(path).map_or(&[][..], Vec::as_slice);
-                SymbolTarget {
-                    bindings: bindings(markers, corpus)?,
-                    roles: marks.no_roles(),
-                    ..bare(MODULE, module.qpath.clone(), path, None)
-                }
-            }
-            Bound::Ron(path, field) => {
-                let markers = marks.ron.get(&(path, field)).map_or(&[][..], Vec::as_slice);
-                let line = markers.iter().map(|marker| marker.line as usize).min();
-                SymbolTarget {
-                    bindings: bindings(markers, corpus)?,
-                    roles: marks.no_roles(),
-                    ..bare(RON, format!("{path}#{field}"), path, line)
-                }
-            }
+            Bound::Module(path) => module_target(walked(stored, path).ok(), path, marks, corpus)?,
+            Bound::Ron(path, field) => ron_target(path, field, marks, corpus)?,
+            Bound::File(path) => file_target(path, marks, corpus)?,
         });
     }
     targets.sort_by(|a, b| node_order(a).cmp(&node_order(b)));
     Ok(targets)
 }
 
-/// A `--node` target's place: by path, then line (a file's module
-/// first, a RON path at its first marker's line), then qpath.
-fn node_order(target: &SymbolTarget) -> (&str, usize, bool, &str) {
+/// A `--node` target's place: by path, then the `file` target last, then
+/// line (a file's module first, a RON path at its first marker's line),
+/// then qpath.
+fn node_order(target: &SymbolTarget) -> (&str, bool, usize, bool, &str) {
     (
         target.path.as_str(),
+        target.target == FILE,
         target.start_line.unwrap_or(0),
         target.target != MODULE,
         target.qpath.as_str(),
     )
 }
 
-/// A module's or a RON path's target: what the text prints, the rest
-/// `None`.
+/// The targets of the file `file` (`--file`, and `--at` on a RON file),
+/// in the form's order: its module when a stored marker binds it, its
+/// items by `ord` (`symbols`, the snapshot's of that file), its marked RON
+/// value paths by first marker line then qpath bytes, then its markers
+/// bound to nothing as one `file` target; each stored marker of the file
+/// in exactly one of them.
+fn file_targets(
+    file: &CodeFileState,
+    symbols: Vec<StoredSymbol>,
+    marks: &Marks<'_>,
+    corpus: &mut Corpus<'_>,
+) -> Result<Vec<SymbolTarget>, CliError> {
+    let path = file.path.as_str();
+    let mut targets = Vec::with_capacity(symbols.len() + 2);
+    if marks.modules.contains_key(path) {
+        targets.push(module_target(Some(file), path, marks, corpus)?);
+    }
+    for symbol in symbols {
+        targets.push(item_target(symbol, None, marks, corpus)?);
+    }
+    let mut ron = marks
+        .ron
+        .keys()
+        .filter(|(at, _)| *at == path)
+        .map(|&(_, field)| ron_target(path, field, marks, corpus))
+        .collect::<Result<Vec<_>, _>>()?;
+    ron.sort_by(|a, b| (a.start_line, a.qpath.as_bytes()).cmp(&(b.start_line, b.qpath.as_bytes())));
+    targets.extend(ron);
+    if marks.unbound.contains_key(path) {
+        targets.push(file_target(path, marks, corpus)?);
+    }
+    Ok(targets)
+}
+
+/// The module target of the file at `path` (`file`, its stored state when
+/// the walk reads it): every marker binding its module; a file with no
+/// stored module name is an error (`spec index --full`).
+fn module_target(
+    file: Option<&CodeFileState>,
+    path: &str,
+    marks: &Marks<'_>,
+    corpus: &mut Corpus<'_>,
+) -> Result<SymbolTarget, CliError> {
+    let module = file
+        .and_then(|file| file.module.as_ref())
+        .ok_or_else(|| unknown_word("binding of a file without a name", MODULE))?;
+    let markers = marks.modules.get(path).map_or(&[][..], Vec::as_slice);
+    Ok(SymbolTarget {
+        bindings: bindings(markers, corpus)?,
+        roles: marks.no_roles(),
+        ..bare(MODULE, module.qpath.clone(), path, None)
+    })
+}
+
+/// The target of the RON value path `field` in `path`: every marker
+/// anchored there, its line the first marker's.
+fn ron_target(
+    path: &str,
+    field: &str,
+    marks: &Marks<'_>,
+    corpus: &mut Corpus<'_>,
+) -> Result<SymbolTarget, CliError> {
+    let markers = marks.ron.get(&(path, field)).map_or(&[][..], Vec::as_slice);
+    let line = markers.iter().map(|marker| marker.line as usize).min();
+    Ok(SymbolTarget {
+        bindings: bindings(markers, corpus)?,
+        roles: marks.no_roles(),
+        ..bare(RON, format!("{path}#{field}"), path, line)
+    })
+}
+
+/// The `file` target of `path`: every marker of that file bound to
+/// nothing, its qpath the path, no line.
+fn file_target(
+    path: &str,
+    marks: &Marks<'_>,
+    corpus: &mut Corpus<'_>,
+) -> Result<SymbolTarget, CliError> {
+    let markers = marks.unbound.get(path).map_or(&[][..], Vec::as_slice);
+    Ok(SymbolTarget {
+        bindings: bindings(markers, corpus)?,
+        roles: marks.no_roles(),
+        ..bare(FILE, path.to_owned(), path, None)
+    })
+}
+
+/// A module's, a RON path's or a `file` target: what the text prints, the
+/// rest `None`.
 fn bare(target: &'static str, qpath: String, path: &str, line: Option<usize>) -> SymbolTarget {
     SymbolTarget {
         target,
@@ -1252,23 +1349,60 @@ fn binding_line(row: &SymbolBinding) -> String {
     line
 }
 
-/// How many targets the text shows: whole targets while the text before
-/// the tail stays within [`OUTPUT_CAP_CHARS`] characters (the first
-/// always).
-fn shown(outcome: &SymbolsOutcome) -> usize {
+/// Which targets the text shows, one flag per target in the form's
+/// order, the text before the tail within [`OUTPUT_CAP_CHARS`] characters
+/// (each target's lines counted whole, a newline each). Whole targets in
+/// order, the first always, the first that does not fit ending the fill;
+/// with [`SymbolsOutcome::marked_first`] (`--file`, `--at` on a RON file)
+/// two passes: (1) the marked targets (a module, an item with a binding,
+/// a RON path, the `file` target) in order, each kept when it fits in
+/// what is left, the first always, one that does not fit skipped and the
+/// next tried; (2) then the unmarked items in order, kept while they fit,
+/// the first that does not ending the fill (the first always when the
+/// first pass kept none). With no marked target the two agree.
+fn kept(outcome: &SymbolsOutcome) -> Vec<bool> {
     let stale = outcome.stale();
-    let mut used = 0usize;
-    for (index, target) in outcome.symbols.iter().enumerate() {
-        let size: usize = target_lines(target, stale)
+    let size = |target: &SymbolTarget| -> usize {
+        target_lines(target, stale)
             .iter()
             .map(|line| line.chars().count() + 1)
-            .sum();
-        if index > 0 && used + size > OUTPUT_CAP_CHARS {
-            return index;
+            .sum()
+    };
+    let mut keep = vec![false; outcome.symbols.len()];
+    let mut used = 0usize;
+    let mut any = false;
+    if outcome.marked_first {
+        for (index, target) in outcome.symbols.iter().enumerate() {
+            if !is_marked(target) {
+                continue;
+            }
+            let size = size(target);
+            if !any || used + size <= OUTPUT_CAP_CHARS {
+                keep[index] = true;
+                used += size;
+                any = true;
+            }
         }
-        used += size;
     }
-    outcome.symbols.len()
+    for (index, target) in outcome.symbols.iter().enumerate() {
+        if outcome.marked_first && is_marked(target) {
+            continue;
+        }
+        let size = size(target);
+        if any && used + size > OUTPUT_CAP_CHARS {
+            break;
+        }
+        keep[index] = true;
+        used += size;
+        any = true;
+    }
+    keep
+}
+
+/// A target the marked-first cap keeps first: any but an item, an item
+/// with a binding.
+fn is_marked(target: &SymbolTarget) -> bool {
+    target.target != ITEM || !target.bindings.is_empty()
 }
 
 /// The text: the targets within the cap, the tail when cut, the summary;
@@ -1277,10 +1411,12 @@ pub(crate) fn render_text(outcome: &SymbolsOutcome) -> String {
     let Some(code) = outcome.code.filter(|_| outcome.reason.is_none()) else {
         return String::new();
     };
-    let shown = shown(outcome);
+    let keep = kept(outcome);
     let stale = outcome.stale();
     let mut out = String::new();
-    for target in &outcome.symbols[..shown] {
+    let mut shown = 0usize;
+    for (target, _) in outcome.symbols.iter().zip(&keep).filter(|(_, keep)| **keep) {
+        shown += 1;
         for line in target_lines(target, stale) {
             out.push_str(&line);
             out.push('\n');
@@ -1333,7 +1469,7 @@ struct SymbolsJson<'a> {
     line: Option<usize>,
     reason: Option<&'a str>,
     notes: Vec<String>,
-    symbols: &'a [SymbolTarget],
+    symbols: Vec<&'a SymbolTarget>,
     total: usize,
     omitted: Option<Omitted>,
     code: Option<CodeCount>,
@@ -1343,7 +1479,16 @@ struct SymbolsJson<'a> {
 impl Serialize for SymbolsOutcome {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let answered = self.reason.is_none() && self.code.is_some();
-        let shown = if answered { shown(self) } else { 0 };
+        let shown: Vec<&SymbolTarget> = if answered {
+            self.symbols
+                .iter()
+                .zip(kept(self))
+                .filter_map(|(target, keep)| keep.then_some(target))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let omitted = self.symbols.len() - shown.len();
         SymbolsJson {
             form: self.form,
             query: self.query.as_deref(),
@@ -1352,11 +1497,9 @@ impl Serialize for SymbolsOutcome {
             line: self.line,
             reason: self.reason.as_deref(),
             notes: notes(&self.messages),
-            symbols: &self.symbols[..shown],
+            symbols: shown,
             total: self.total,
-            omitted: answered.then(|| Omitted {
-                symbols: self.symbols.len() - shown,
-            }),
+            omitted: answered.then_some(Omitted { symbols: omitted }),
             code: if answered { self.code } else { None },
             layer_c: self.layer_c.as_ref().filter(|_| answered),
         }

@@ -112,13 +112,15 @@ const GET_PRACTICES: &str = "With it, practices: its discipline's practices {nam
 /// CC4: the library's line of `budget` without `context`.
 const NEEDS_CONTEXT: &str = "`--budget` needs `--context`";
 
-/// The bundle document's 13 keys (docs/canon/spec-cli-bundle.md "Output").
-const BUNDLE_KEYS: [&str; 13] = [
+/// The bundle document's 13 keys (docs/canon/spec-cli-bundle.md "Output"),
+/// 14 since docs/features/bundle-claims.md (`claims_summary`), sorted.
+const BUNDLE_KEYS: [&str; 14] = [
     "body",
     "budget",
     "bundle_hash",
     "bytes",
     "chars",
+    "claims_summary",
     "layers",
     "more",
     "notes",

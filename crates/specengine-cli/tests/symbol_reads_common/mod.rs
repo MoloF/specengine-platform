@@ -133,8 +133,10 @@ pub const ROW_KEYS: [&str; 6] = ["path", "dir", "units", "mapped", "percent", "m
 /// An unmapped item (`unmapped[]`), in order.
 pub const ITEM_KEYS: [&str; 4] = ["qpath", "item_kind", "path", "line"];
 
-/// L4 (Q35): the values of `target`, the binding words of `spec refs`.
-pub const TARGETS: [&str; 3] = ["item", "module", "ron"];
+/// L4 (Q35): the values of `target`, the binding words of `spec refs`;
+/// `file` since docs/features/symbols-file-claims.md "Data" (the markers
+/// of a file bound to nothing).
+pub const TARGETS: [&str; 4] = ["item", "module", "ron", "file"];
 
 /// L5: the values of `form`, one per form of the command line.
 pub const FORMS: [&str; 4] = ["query", "node", "file", "at"];
@@ -465,7 +467,9 @@ pub fn code_json(text: &str) -> Value {
 
 /// One target's JSON from its line (L4, L6: a module's and a RON path's
 /// fields the text does not print are `null`; a RON path's `start_line`
-/// is its printed line); `stored` gives an item's `name`, `discriminator`.
+/// is its printed line; a `file` target, `<path> | file | <path>`, as a
+/// module: docs/features/symbols-file-claims.md "Data"); `stored` gives an
+/// item's `name`, `discriminator`.
 /// `roles` is `null`: no golden's corpus lists `[code] frameworks`
 /// (docs/features/bevy-roles-reads.md "spec symbols").
 fn target_json(line: &str, stored: &dyn Fn(&str, &str) -> Value) -> Value {
@@ -481,6 +485,12 @@ fn target_json(line: &str, stored: &dyn Fn(&str, &str) -> Value) -> Value {
         "module" => {
             assert_eq!(fields.len(), 3, "a module target: {line:?}");
             value["target"] = json!("module");
+            value["path"] = json!(fields[2]);
+        }
+        "file" => {
+            assert_eq!(fields.len(), 3, "a file target: {line:?}");
+            assert_eq!(fields[0], fields[2], "a file target's qpath is its path");
+            value["target"] = json!("file");
             value["path"] = json!(fields[2]);
         }
         "ron" => {

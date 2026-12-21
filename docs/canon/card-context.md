@@ -22,6 +22,7 @@ Built by `card-context` (RM-0108, plugin 0.39.0) on accepted decisions alone: a 
 - **References** (ADR-0088): the card's newest 10 live references within 4 096 characters, as `context.references:`, `context.reference:` and `context.images:` lines after the comments', counted in `U`, outside the bundle; MCP adds the named images after the text (`work-references-surfaces.md` "A card's context and the brief").
 - **Spec references** (ADR-0089): the entries of every target's document's `references:` key, at most 20 within 2 048 characters, as `context.spec-references:` and `context.spec-reference:` lines after `context.images:`, counted in `U`, outside the bundle (`work-references-promotion-surfaces.md` "Documents and text").
 - **Practices** (ADR-0084): the bundle is asked with the card's discipline (layer 10), and `--context` fills `practices` and `cited`, their `practices:` and `cited:` lines counted in `U` (`card-practices.md`).
+- **Claims**: with `[code]`, the bundle's layer 11 and claims line, as `spec bundle`'s for the same REFs and budget (`code-claims.md`).
 
 ## The room
 
@@ -41,7 +42,7 @@ context.bundle: b3:<64 hex digits>
 
 `context.parent:` is `<id> | <title>` or `-`; `context.parent.goal:` the goal through `one_line`, or `-` (no parent, no goal); `context.bundle:` the `bundle_hash` or `-`, the body only when made. Tokens, characters and bytes are in the JSON. The context's notes print as `note: context: <note>` after every message the read printed before, then the bundle's own `note:` and `warning:` lines verbatim, all outside the cut. The whole text, body included, goes through `escape_controls`.
 
-JSON: `context` is the card document's 35th key, between `history` and `practices` (`cards.md` "Documents and events"): `null`, or `{parent: {id, title, goal} | null, bundle, comments: {total, listed}, references: {total, listed, images}, spec_references: {total, listed}, notes}`. `bundle` is `spec bundle --json`'s document exactly, 13 keys (`spec-cli-bundle.md` "Output"), from the bundle's own serializer, equal as a value to `spec bundle <REFs> --budget N --json`; never its exit-1 document. `notes` drop the `context: ` prefix; the document's top-level `notes` hold none of them.
+JSON: `context` is the card document's 35th key, between `history` and `practices` (`cards.md` "Documents and events"): `null`, or `{parent: {id, title, goal} | null, bundle, comments: {total, listed}, references: {total, listed, images}, spec_references: {total, listed}, notes}`. `bundle` is `spec bundle --json`'s document exactly, 14 keys (`spec-cli-bundle.md` "Output"), from the bundle's own serializer, equal as a value to `spec bundle <REFs> --budget N --json`; never its exit-1 document. `notes` drop the `context: ` prefix; the document's top-level `notes` hold none of them.
 
 Library: `CardShowRequest` has `context: bool`, `budget: Option<i64>`, set at every construction; `CardShowOutcome.context: Option<CardContext>`; `CardContext {parent: Option<CardContextParent>, bundle: Option<BundleOutcome>, comments: ContextComments, references: ContextReferences, spec_references: ContextSpecReferences, notes}`, `CardContextParent {id, title, goal}`, both exported. `BundleRequest` and `bundle()` are unchanged.
 

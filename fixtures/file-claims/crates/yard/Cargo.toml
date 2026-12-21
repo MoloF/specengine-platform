@@ -1,0 +1,10 @@
+# Package of the file-claims fixture: read by the code index, never built
+# (`src/lamps.rs` carries a deliberate parse error in `wreck_system`).
+# `[workspace]` keeps it out of the repository workspace.
+[package]
+name = "yard"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]

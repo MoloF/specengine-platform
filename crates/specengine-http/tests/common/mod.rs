@@ -127,9 +127,11 @@ fn newest_file(dir: &Path) -> Option<(PathBuf, SystemTime)> {
     newest
 }
 
-/// The `spec` binary of this build.
+/// The `spec` binary of this build, refused also when older than a guide
+/// page (it embeds `docs/guide/`, and so does the daemon built for this
+/// test: a page edited between the two builds would compare two guides).
 pub fn spec_bin() -> PathBuf {
-    sibling(
+    let path = sibling(
         "spec",
         &[
             "specengine-cli",
@@ -138,7 +140,21 @@ pub fn spec_bin() -> PathBuf {
             "specengine-model",
             "specengine-code",
         ],
-    )
+    );
+    let built = fs::metadata(&path)
+        .and_then(|meta| meta.modified())
+        .expect("sibling checked it");
+    if let Some((newest, at)) = newest_file(&repository_root().join("docs").join("guide"))
+        && at > built
+    {
+        panic!(
+            "{} is older than {}: rebuild it (`cargo build --workspace --bins`) so the \
+             test does not compare two guides",
+            path.display(),
+            newest.display()
+        );
+    }
+    path
 }
 
 /// The `specengine-mcp` binary of this build.

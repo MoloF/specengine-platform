@@ -1358,7 +1358,14 @@ fn r6_the_skill_runs_a_task_and_never_waits() {
         "The work does not wait for the owner.",
     ] {
         let mutated = appended(&texts, FEATURE, line);
-        assert_eq!(r6_problems(&mutated), Vec::<String>::new(), "{line}");
+        // Since claims-rules (RM-0155) `feature`'s body is 4 096 B, the
+        // cap itself, so any appended line is over it; the cap has its own
+        // mutation above ("4 097 B"), here only the wait rule is judged.
+        let problems: Vec<String> = r6_problems(&mutated)
+            .into_iter()
+            .filter(|problem| !problem.ends_with("over 4 096"))
+            .collect();
+        assert_eq!(problems, Vec::<String>::new(), "{line}");
     }
 }
 
@@ -1413,10 +1420,12 @@ fn r2_problems(plugin: &str, marketplace: &str) -> Vec<String> {
     // (RM-0138, MINOR, `propose_change`'s `reference` kind): 0.52.0; its
     // image patch (a version-only bump): 0.52.1; the CLI's release binaries
     // (a version-only bump): 0.52.2; the UI slices' release (RM-0148 to
-    // RM-0150, a version-only bump): 0.52.3.
-    if plugin["version"] != "0.52.3" {
+    // RM-0150, a version-only bump): 0.52.3; bundle-claims (RM-0152, MINOR,
+    // layer 11 `claims`, `claims_summary`): 0.53.0; claims-rules (RM-0155,
+    // PATCH, texts only): 0.53.1.
+    if plugin["version"] != "0.53.1" {
         problems.push(format!(
-            "plugin.json: version {}, not 0.52.3",
+            "plugin.json: version {}, not 0.53.1",
             plugin["version"]
         ));
     }
@@ -1486,9 +1495,9 @@ fn r2_the_three_descriptions_name_the_roles_and_the_skill() {
         "plugin.json: description does not name spec-author",
         "spec-author",
     );
-    let older = plugin.replacen("\"0.52.3\"", "\"0.52.2\"", 1);
-    assert_ne!(older, plugin, "the committed version is 0.52.3");
-    assert_names(&r2_problems(&older, &market), "not 0.52.3", "0.52.2");
+    let older = plugin.replacen("\"0.53.1\"", "\"0.53.0\"", 1);
+    assert_ne!(older, plugin, "the committed version is 0.53.1");
+    assert_names(&r2_problems(&older, &market), "not 0.53.1", "0.53.0");
 }
 
 /// docs/features/tested-evidence.md RD-8 (Q-G; M: the tester role's old
@@ -1519,4 +1528,75 @@ fn tester_names_the_machine_verdict() {
             .expect("a role");
         assert!(!text.contains(TESTER_VERDICT), "{stem} says it");
     }
+}
+
+/// docs/features/claims-rules.md RU1: the slice's new sentences in the
+/// roles and `feature` keep R-4's content rules (no digit, no stack word,
+/// every backticked name a tool or a schema property, the precedence
+/// sentence). M: a digit in the implementer's new R3 sentence (the
+/// criterion's own); a digit in the tester's R2', the reviewer's R5, the
+/// analyst's R4 and `feature`'s outside claims; `cargo` in the
+/// implementer's R7; `find_symbol` (no tool) in the implementer's R3.
+#[test]
+fn claims_rules_ru1_the_new_sentences_keep_the_content_rules() {
+    let texts = committed();
+    let listed = listed();
+    assert_eq!(r4_problems(&texts, &listed), Vec::<String>::new());
+    for (path, from, to) in [
+        (
+            agent("implementer"),
+            "before editing an item, call `find_symbols`",
+            "before editing an item, call `find_symbols` 2 times",
+        ),
+        (
+            agent("tester"),
+            "A rule the change touched that no test reaches",
+            "A rule the change touched that 0 tests reach",
+        ),
+        (
+            agent("reviewer"),
+            "is a blocking finding.",
+            "is a blocking finding of severity 1.",
+        ),
+        (
+            agent("analyst"),
+            "beyond the targets, in `affected_nodes`.",
+            "beyond the 3 targets, in `affected_nodes`.",
+        ),
+        (
+            FEATURE.to_owned(),
+            "the implementation role's outside claims",
+            "the implementation role's 2 outside claims",
+        ),
+    ] {
+        let mutated = edited(&texts, &path, from, to);
+        assert_names(
+            &r4_problems(&mutated, &listed),
+            &format!("{path}:"),
+            &format!("{to:?}"),
+        );
+        assert_names(&r4_problems(&mutated, &listed), "a digit", to);
+    }
+    let cargo = edited(
+        &texts,
+        &agent("implementer"),
+        "write the word without its at-sign.",
+        "write the word without its at-sign, as cargo does.",
+    );
+    assert_eq!(
+        r4_problems(&cargo, &listed),
+        ["agents/implementer.md: the word \"cargo\""],
+        "cargo in R7"
+    );
+    let no_tool = edited(
+        &texts,
+        &agent("implementer"),
+        "before editing an item, call `find_symbols`",
+        "before editing an item, call `find_symbol`",
+    );
+    assert_names(
+        &r4_problems(&no_tool, &listed),
+        "`find_symbol` is no tool and no schema property",
+        "find_symbol",
+    );
 }

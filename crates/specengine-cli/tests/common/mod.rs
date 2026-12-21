@@ -11,6 +11,7 @@
 
 pub mod bundle;
 pub mod check;
+pub mod claims;
 pub mod decision;
 pub mod gate;
 pub mod git;

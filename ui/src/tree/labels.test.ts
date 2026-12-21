@@ -75,6 +75,26 @@ describe("the layers of code rows (UI-2 of bundle-bindings)", () => {
   });
 });
 
+// BC8 of docs/features/bundle-claims.md: layer 11, `claims`, eleventh and last under its CLI heading,
+// holds nodes, never code rows; its one tail entry (the also line) is no tree node; a claim's scope is
+// labelled in words, any other word raw.
+describe("layer 11 and a claim's scope (BC8 of bundle-claims)", () => {
+  it("names the eleven layers, claims last, under the CLI's heading; a layer of nodes, not code rows", () => {
+    expect(LAYER_HEADINGS).toHaveLength(11);
+    expect(LAYER_HEADINGS.at(-1)).toEqual(["claims", "Claims"]);
+    expect(layerHeading("claims", enT)).toBe("Claims");
+    expect(isCodeLayer("claims")).toBe(false);
+    expect(["claims", "practices", "Claims", "also", ""].filter((key) => tree.isClaimsLayer(key))).toEqual(["claims"]);
+  });
+
+  it("labels the two scopes in English and Russian, nearest first, any other word raw on one line", () => {
+    expect(tree.KNOWN_CLAIM_SCOPES).toEqual(["same_item", "same_file"]);
+    expect(tree.KNOWN_CLAIM_SCOPES.map((scope) => tree.claimScopeLabel(scope, enT))).toEqual(["same item", "same file"]);
+    expect(tree.KNOWN_CLAIM_SCOPES.map((scope) => tree.claimScopeLabel(scope, ruT))).toEqual([ru.tree.claimScope.sameItem, ru.tree.claimScope.sameFile]);
+    expect([tree.claimScopeLabel("same_crate", enT), tree.claimScopeLabel("toString", enT), tree.claimScopeLabel("a\nb", ruT)]).toEqual(["same_crate", "toString", "a b"]);
+  });
+});
+
 // LG-3 of docs/features/ui-languages.md: under `ruT` every known value's label is ru.ts's value at its key (M9).
 describe("the tree's tables in Russian (LG-3)", () => {
   it("labels each link state, mark, form, direction, layer and sync state from ru.ts, an unknown one raw", () => {

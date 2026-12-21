@@ -57,8 +57,9 @@ const FIXTURE: &str = "impact";
 const SLUG: &str = "ferry-lines";
 
 /// docs/features/impact-since.md "Command and guard": not exactly one
-/// input, exit 2, stdout empty, before discovery.
-const ONE_INPUT: &str = "spec: impact takes exactly one of REF, --symbol and --since";
+/// input, exit 2, stdout empty, before discovery; `--task` joins it since
+/// docs/features/task-claims.md "Description and interactions".
+const ONE_INPUT: &str = "spec: impact takes exactly one of REF, --symbol, --since and --task";
 
 /// `code-bindings.md` "The `[code]` table": a config without the table.
 const NO_CODE: &str =
@@ -69,8 +70,10 @@ const NO_CODE: &str =
 const SINCE_TAIL: &str = " not shown; lower --depth N or name a later --since REV]";
 
 /// The top-level keys of the document (docs/canon/spec-impact.md "Output";
-/// `tested` after `nodes` since docs/features/tested-reads.md "Per read").
-const TOP_KEYS: [&str; 16] = [
+/// `tested` after `nodes` since docs/features/tested-reads.md "Per read";
+/// `claims` last, `null` unless `--task`: docs/features/task-claims.md
+/// "Data", **JSON**).
+const TOP_KEYS: [&str; 17] = [
     "input",
     "reason",
     "revision",
@@ -87,6 +90,7 @@ const TOP_KEYS: [&str; 16] = [
     "notes",
     "truncated",
     "code",
+    "claims",
 ];
 
 /// `delta`'s keys, in order (docs/features/impact-since.md "Output").
@@ -631,7 +635,7 @@ fn assert_since(read: &Read, rev: &str, full: &str, want: &Expected, what: &str)
     assert_eq!(raw_order(raw, 0), TOP_KEYS, "{what}: the top keys");
     assert_eq!(
         document["input"],
-        json!({"ref": null, "symbol": null, "since": rev}),
+        json!({"ref": null, "symbol": null, "since": rev, "task": null}),
         "{what}: input, REV as given"
     );
     assert_eq!(document["reason"], Value::Null, "{what}: reason");
@@ -642,6 +646,8 @@ fn assert_since(read: &Read, rev: &str, full: &str, want: &Expected, what: &str)
         "{what}: seeds.symbols null under --since"
     );
     assert_eq!(document["truncated"], Value::Null, "{what}: uncut");
+    // docs/features/task-claims.md "Data", **JSON**: `null` unless `--task`.
+    assert_eq!(document["claims"], Value::Null, "{what}: claims null");
     assert_delta(raw, &document["delta"], want, what);
 
     let lines: Vec<&str> = read.text.stdout.lines().collect();
@@ -957,7 +963,7 @@ fn assert_no_commit(repo: &LockRepo, rev: &str) {
     assert_eq!(document["reason"], json!(reason), "{rev}");
     assert_eq!(
         document["input"],
-        json!({"ref": null, "symbol": null, "since": rev}),
+        json!({"ref": null, "symbol": null, "since": rev, "task": null}),
         "{rev}"
     );
     assert!(document["notes"].is_array(), "{rev}: notes");
@@ -971,7 +977,15 @@ fn assert_no_commit(repo: &LockRepo, rev: &str) {
     }
     assert_eq!(document["seeds"]["nodes"], json!([]), "{rev}");
     assert_eq!(document["seeds"]["symbols"], Value::Null, "{rev}");
-    for key in ["revision", "delta", "symbols", "tests", "truncated", "code"] {
+    for key in [
+        "revision",
+        "delta",
+        "symbols",
+        "tests",
+        "truncated",
+        "code",
+        "claims",
+    ] {
         assert_eq!(document[key], Value::Null, "{rev}: {key} null");
     }
 }

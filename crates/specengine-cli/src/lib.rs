@@ -273,6 +273,7 @@ mod bindings;
 mod blob_store;
 mod bump;
 mod bundle;
+mod bundle_claims;
 mod cap;
 mod card;
 mod card_counts;
@@ -364,6 +365,7 @@ mod subset;
 mod symbols;
 mod sync;
 mod task;
+mod task_claims;
 mod team;
 #[cfg(unix)]
 mod test_runner;
@@ -412,9 +414,10 @@ pub use bump::{BumpOutcome, BumpRequest, bump};
 #[doc(hidden)]
 pub use bundle::bundle_walk;
 pub use bundle::{
-    BUNDLE_TAIL_LINES, Bundle, BundleItem, BundleOutcome, BundleRequest, BundleRow,
+    BUNDLE_TAIL_LINES, Bundle, BundleItem, BundleOutcome, BundleRequest, BundleRow, ClaimsSummary,
     DEFAULT_BUNDLE_BUDGET, ItemForm, TailEntry, WorkingAnswer, bundle, layer_heading, layer_key,
 };
+pub use bundle_claims::{CLAIMS_MENTIONS_MAX, CLAIMS_NAMED_MAX, ClaimPlace, ClaimScope};
 pub use cap::{OUTPUT_CAP_CHARS, SHOW_TAIL_NAMES, View};
 pub use card::{
     CardAcceptBody, CardAcceptRequest, CardAction, CardAssignBody, CardAssignRequest,
@@ -479,7 +482,7 @@ pub use health::{
 };
 pub use health_code::{
     AssumedNode, AssumedProposal, AssumedState, AssumesCounts, AssumesRow, CodeRow, CodeRows,
-    RowState, UnboundCounts, UnboundMarker, UnboundRow,
+    CoverageGroup, RowState, UnboundCounts, UnboundCoverage, UnboundMarker, UnboundRow,
 };
 pub use health_drift::HealthDrift;
 pub use history::{HistoryEntry, ShownHistory};
@@ -579,6 +582,7 @@ pub use specengine_core::history::HISTORY_MAX as NODE_HISTORY_MAX;
 /// What changed above an open subtask (core's, task spec `upstream-signal`):
 /// a card read's `upstream`, its changes and their cap.
 pub use specengine_core::upstream::{UPSTREAM_MAX, Upstream, UpstreamChange, UpstreamSource};
+pub use task_claims::TASK_CLAIMS_MENTIONS_MAX;
 
 /// `spec card split`'s plan-only flag, without its dashes: one spelling for
 /// the parser and the usage line that names it.
@@ -846,7 +850,7 @@ pub enum Outcome {
     /// `bump`: the nodes changed without a raise.
     Bump(Box<BumpOutcome>),
     /// `health`: the unapplied amendments of the working tree.
-    Health(HealthOutcome),
+    Health(Box<HealthOutcome>),
     /// `roadmap`: the plan of the `[roadmap]` items.
     Roadmap(Box<RoadmapOutcome>),
     /// `delivery`: what was delivered, what is overdue and why.

@@ -1590,9 +1590,11 @@ fn code_mirrors_keep_kinds_free() {
         enum_values(schema_at(&symbols, "form")),
         Some(set(&["at", "file", "node", "query"]))
     );
+    // docs/features/symbols-file-claims.md SF7: `file`, the markers of a
+    // file bound to nothing (M: `CodeTarget` without `File`).
     assert_eq!(
         enum_values(schema_at(&symbols, "symbols[].target")),
-        Some(set(&["item", "module", "ron"]))
+        Some(set(&["file", "item", "module", "ron"]))
     );
     // docs/features/layer-c-reads.md RD-4: `find_symbols`' own tier enum
     // gains `moniker`; `get_impact`'s seeds keep the three (R1).
@@ -5321,5 +5323,249 @@ fn te3_check_binding_writes_nothing_under_the_root() {
                 "a new path outside HOME: {path}"
             );
         }
+    }
+}
+
+// ------------------------------------------------- symbols-file-claims SF7
+
+/// `find_symbols`' description as docs/features/symbols-file-claims.md
+/// "Data", MCP, edits it: 2 045 of 2 048 bytes, ASCII.
+const FIND_SYMBOLS_TEXT: &str = concat!(
+    "The code items a name, a node, a file or a line points at, each with the spec markers ",
+    "bound to it (relation, position, ID and revision states, levels, the nodes it names). The ",
+    "same as `spec symbols QUERY [--limit N] | --node REF | --file PATH | --at PATH:LINE`: ",
+    "content is the command's output (its note and warning lines first), structuredContent its ",
+    "--json document. Needs a `[code]` table in the project's config: without one, an error ",
+    "result naming it.\n\n",
+    "query: a qualified path, a suffix of one, a bare name or a layer C moniker, as one value: ",
+    "exact paths, monikers, suffixes, then names (tier); an in-file twin's ` #N` is kept.\n",
+    "node: a REF, any form get_node takes: the items, modules and data paths its markers bind, ",
+    "by path and line, then markers bound to nothing.\n",
+    "file: a root-relative code file the walk reads: its marked module, items in source order, ",
+    "marked data paths, markers bound to nothing.\n",
+    "at: PATH:LINE, a root-relative code file and a line from 1, passed as written: the items ",
+    "holding that line, innermost first; a data file: as file.\n",
+    "limit: with query only: items at most, 1 to 200; absent: 20.\n",
+    "Give exactly one of query, node, file and at: anything else is an error result naming ",
+    "them.\n\n",
+    "A target: its qpath, kind, path and lines, signature, layer, mentions and ambiguity ",
+    "(shown, not resolved). While the owner's `spec resolve` snapshot is stored, an item adds ",
+    "its layer C state, moniker and agreement, marked stale once the tree changed; a read never ",
+    "makes one. Zero items is a result. An answer above 40000 characters is cut (file: marked ",
+    "ones first), with a tail counting the rest. A node REF naming nothing: an error result ",
+    "with the reason, and the document. A call that cannot run (no `[code]`, a path the walk ",
+    "does not read, a bad line, a limit out of bounds, an incomplete walk): an error result ",
+    "with its one line. Reads the files as they are now: refreshes SpecEngine's indexes of the ",
+    "spec and the code in its data directory, writes nothing under the project root. ",
+    "Deterministic: one state, one result; no LLM inside."
+);
+
+/// "Data", MCP: `find_symbols.node`'s, `.file`'s and `.at`'s input docs.
+const SF7_INPUT_DOCS: [(&str, &str); 3] = [
+    (
+        "node",
+        "A REF, any form get_node takes: the items, modules and data paths its markers bind, \
+         then markers bound to nothing.",
+    ),
+    (
+        "file",
+        "A root-relative code file the walk reads: its marked module, items in source order, \
+         marked data paths, then markers bound to nothing.",
+    ),
+    (
+        "at",
+        "PATH:LINE: a root-relative code file and a line from 1, passed as written.",
+    ),
+];
+
+/// docs/features/symbols-file-claims.md "Acceptance criteria" SF7, the
+/// texts: in both eras `find_symbols`' description is "Data"'s edits byte
+/// for byte (2 045 bytes, ASCII), its `node`, `file` and `at` input docs
+/// "Data"'s (`at` unchanged). M: a description or a doc edited otherwise.
+#[test]
+fn sf7_find_symbols_texts_are_the_specs() {
+    assert_eq!(FIND_SYMBOLS_TEXT.len(), 2045);
+    assert!(FIND_SYMBOLS_TEXT.is_ascii());
+    for era in ERAS {
+        let mut session = Session::open(era, &[], None, Home::Fresh);
+        let list = session.tools();
+        let symbols = tool(&list, "find_symbols");
+        assert_eq!(
+            symbols["description"].as_str(),
+            Some(FIND_SYMBOLS_TEXT),
+            "{era:?}: find_symbols' description"
+        );
+        for (input, doc) in SF7_INPUT_DOCS {
+            assert_eq!(
+                symbols["inputSchema"]["properties"][input]["description"].as_str(),
+                Some(doc),
+                "{era:?}: find_symbols.{input}: {}",
+                symbols["inputSchema"]["properties"][input]
+            );
+        }
+        let done = session.finish();
+        assert!(done.status.success(), "{era:?}: {}", done.stderr);
+    }
+}
+
+/// docs/features/symbols-file-claims.md "Acceptance criteria" SF7, the
+/// answers: `find_symbols {file}`, `{at}` and `{node}` on SF1-SF3's files
+/// (`fixtures/file-claims`: a marked module, a RON file, markers bound to
+/// nothing; code-index's `lib.rs`, `broken.rs`, `inks.ron`), both eras:
+/// `content` the CLI's text, `structuredContent` its document, walked
+/// against the `outputSchema` (`checked_call`); every target kind met, the
+/// `file` target included; RON `{at}` answers `{file}`'s targets. M:
+/// `CodeTarget` without `File` (the walk refuses the `file` value).
+#[test]
+fn sf7_find_symbols_file_and_at_equal_the_cli() {
+    use Want::Answered;
+    let lamps = "crates/yard/src/lamps.rs";
+    let yard = "data/yard.ron";
+    let calls = vec![
+        call("lamps", "find_symbols", json!({"file": lamps}), Answered),
+        call(
+            "lib",
+            "find_symbols",
+            json!({"file": "crates/yard/src/lib.rs"}),
+            Answered,
+        ),
+        call(
+            "tides",
+            "find_symbols",
+            json!({"file": "crates/yard/src/tides.rs"}),
+            Answered,
+        ),
+        call("yard", "find_symbols", json!({"file": yard}), Answered),
+        call(
+            "calm",
+            "find_symbols",
+            json!({"file": "data/calm.ron"}),
+            Answered,
+        ),
+        call(
+            "yard at 1",
+            "find_symbols",
+            json!({"at": "data/yard.ron:1"}),
+            Answered,
+        ),
+        call(
+            "yard at 12",
+            "find_symbols",
+            json!({"at": "data/yard.ron:12"}),
+            Answered,
+        ),
+        call(
+            "yard at 500",
+            "find_symbols",
+            json!({"at": "data/yard.ron:500"}),
+            Answered,
+        ),
+        call(
+            "lamps at 13",
+            "find_symbols",
+            json!({"at": "crates/yard/src/lamps.rs:13"}),
+            Answered,
+        ),
+        call(
+            "beam",
+            "find_symbols",
+            json!({"node": "LAW-BEAM"}),
+            Answered,
+        ),
+        call(
+            "drift",
+            "find_symbols",
+            json!({"node": "LAW-DRIFT"}),
+            Answered,
+        ),
+    ];
+    let project = Project::new("file-claims");
+    for results in project.answers(&calls) {
+        let doc = |label: &str| document(&calls, &results, label).clone();
+        let mut kinds = BTreeSet::new();
+        for (call, result) in calls.iter().zip(&results) {
+            for target in result["structuredContent"]["symbols"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                kinds.insert(target["target"].as_str().unwrap_or_default().to_owned());
+                assert_eq!(target["roles"], Value::Null, "{}: {target}", call.label);
+            }
+        }
+        assert_eq!(
+            kinds,
+            set(&["file", "item", "module", "ron"]),
+            "every target kind"
+        );
+        let lamps_doc = doc("lamps");
+        assert_eq!(
+            lamps_doc["symbols"][0]["target"],
+            json!("module"),
+            "{lamps_doc}"
+        );
+        let last = lamps_doc["symbols"]
+            .as_array()
+            .and_then(|targets| targets.last())
+            .cloned()
+            .expect("a target");
+        assert_eq!(last["target"], json!("file"), "{lamps_doc}");
+        assert_eq!(last["bindings"].as_array().map(Vec::len), Some(2), "{last}");
+        for label in ["yard at 1", "yard at 12", "yard at 500"] {
+            assert_eq!(doc(label)["symbols"], doc("yard")["symbols"], "{label}");
+            assert_eq!(doc(label)["form"], json!("at"), "{label}");
+        }
+        assert_eq!(symbol_count(&doc("calm")), 0);
+        assert_eq!(symbol_count(&doc("lamps at 13")), 1, "items only");
+        assert!(
+            doc("beam")["symbols"]
+                .as_array()
+                .expect("symbols")
+                .contains(&last),
+            "--node lists the file target: {}",
+            doc("beam")
+        );
+    }
+
+    let calls = vec![
+        call(
+            "lib",
+            "find_symbols",
+            json!({"file": "crates/inkwell/src/lib.rs"}),
+            Answered,
+        ),
+        call(
+            "broken",
+            "find_symbols",
+            json!({"file": "crates/inkwell/src/broken.rs"}),
+            Answered,
+        ),
+        call(
+            "inks",
+            "find_symbols",
+            json!({"file": "data/inks.ron"}),
+            Answered,
+        ),
+        call(
+            "inks at",
+            "find_symbols",
+            json!({"at": "data/inks.ron:4"}),
+            Answered,
+        ),
+        call(
+            "quill",
+            "find_symbols",
+            json!({"node": "QUILL-02"}),
+            Answered,
+        ),
+    ];
+    let project = Project::reads();
+    for results in project.answers(&calls) {
+        let doc = |label: &str| document(&calls, &results, label).clone();
+        assert_eq!(doc("lib")["symbols"][0]["target"], json!("module"));
+        assert_eq!(symbol_count(&doc("inks")), 2, "{}", doc("inks"));
+        assert_eq!(doc("inks at")["symbols"], doc("inks")["symbols"]);
+        assert_eq!(symbol_count(&doc("quill")), 1, "{}", doc("quill"));
+        assert_eq!(doc("quill")["symbols"][0]["target"], json!("file"));
     }
 }

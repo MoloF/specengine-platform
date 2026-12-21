@@ -66,21 +66,25 @@ const DETERMINISM: &str = "Deterministic: one state, one result; no LLM inside."
 
 /// docs/features/impact-since.md "MCP, INSTRUCTIONS, plugin 0.16.0":
 /// 7b-1's description (docs/features/impact.md "MCP `get_impact`") with the
-/// seven edits in place, 2 043 bytes.
-const IMPACT_DESCRIPTION: &str = "What a change to a node, a code symbol or the code since a revision reaches: the nodes the impact walk reaches from it, each with its distance; the code bound to them and to the sections within them, with each binding's sync; the tests bound to them; and this repository's open tasks naming them. The same as `spec impact REF | --symbol QPATH | --since REV [--depth N]`: content is the command's output, structuredContent its --json document.
+/// seven edits in place, 2 043 bytes; docs/features/task-claims.md "Data",
+/// **MCP**: `task_id` named in the CLI twin, its own line and the form's
+/// sentence, phrases cut to fit, 2 048 bytes (the limit), as the
+/// rust-developer wrote it (the spec gives no text).
+const IMPACT_DESCRIPTION: &str = "What a change to a node, a code symbol or the code since a revision reaches: the nodes the impact walk reaches, each with its distance; the code bound to them and to the sections within them, with each binding's sync; the tests bound to them; and this repository's open tasks naming them. The same as `spec impact REF | --symbol QPATH | --since REV | --task T [--depth N]`: content is the command's output, structuredContent its --json document.
 
-id: a REF, any form get_node takes: its nodes start the walk (an ID several documents hold: all, with a warning).
+id: a REF, any form get_node takes: its nodes start the walk.
 symbol: a code symbol, looked up as find_symbols' query: the walk starts at the nodes whose markers bind an item of its best tier, an item enclosing one, or its file; a mention never starts it. Needs a `[code]` table.
 since: a git revision: the walk starts at the nodes bound to the code items changed on disk since it, untracked ones too. Needs `[code]` and git.
+task_id: a task: since at its approval's commit, plus the rules the changed code claims outside the task's context.
 depth: links from the start at most; 0 = the start only. Absent: unbounded.
-Give exactly one of id, symbol and since: anything else is an error result naming them.
+Give exactly one of id, symbol, since and task_id, else an error result names them.
 
-The walk is `spec graph --impact`'s: what depends on, derives from, verifies or uses the terms of a reached node, and what it constrains. Nothing here changes a status, a verdict or a gate. Without a `[code]` table, id answers with no code and no tests; a binding that cannot be judged (no git, an unreadable lock) is listed with an unknown sync and one note. An answer above 40000 characters is cut, the counts first, with a tail counting the rest (it names --depth N: depth). A REF, symbol or since naming nothing: an error result with the reason, and the document. A call that cannot run (a look-alike ID, refused with its Latin fix; symbol or since without `[code]` or with an incomplete walk; since outside git): an error result with its one line. Reads the files as they are now: refreshes SpecEngine's indexes of the spec and the code in its data directory, writes nothing under the project root. Deterministic: one state, one result; no LLM inside.";
+The walk is `spec graph --impact`'s: what depends on, derives from, verifies or uses the terms of a reached node, and what it constrains. Nothing here changes a status, a verdict or a gate. Without a `[code]` table, id answers with no code and no tests; a binding that cannot be judged (no git, an unreadable lock) is listed with an unknown sync and one note. An answer above 40000 characters is cut, the counts first, with a tail counting the rest (it names --depth N: depth). A REF, symbol or since naming nothing: an error result with the reason, and the document. A call that cannot run (a look-alike ID, refused with its Latin fix; symbol or since without `[code]` or with an incomplete walk; since outside git): an error result with its one line. Refreshes SpecEngine's indexes in its data directory, writes nothing under the project root. Deterministic: one state, one result; no LLM inside.";
 
 /// docs/features/impact.md "MCP `get_impact`": the field docs, verbatim;
 /// `since`'s (`IMPACT_SINCE_DOC`)
 /// docs/features/impact-since.md "MCP, INSTRUCTIONS, plugin 0.16.0".
-const FIELD_DOCS: [(&str, &str); 4] = [
+const FIELD_DOCS: [(&str, &str); 5] = [
     (
         "id",
         "An ID, an alias, `slug/ID`, `ID#SECTION` or a root-relative `.md` path.",
@@ -92,6 +96,11 @@ const FIELD_DOCS: [(&str, &str); 4] = [
     (
         "since",
         "A git revision: the code changed since it, against the files on disk.",
+    ),
+    // docs/features/task-claims.md "Data", **MCP**: `IMPACT_TASK_DOC`.
+    (
+        "task_id",
+        "A task of this repository: the code changed since its approval's commit, the rules that code claims outside the task's context, the rest counted.",
     ),
     (
         "depth",
@@ -111,8 +120,9 @@ fn refused(shown: &str) -> String {
 const SINCE_TAIL: &str = " not shown; lower --depth N or name a later --since REV]";
 
 /// The document's keys (docs/features/impact.md "JSON"; `tested` after
-/// `nodes` since docs/features/tested-reads.md "Per read").
-const TOP_KEYS: [&str; 16] = [
+/// `nodes` since docs/features/tested-reads.md "Per read"; `claims` last,
+/// `null` unless `task_id`, since docs/features/task-claims.md "Data").
+const TOP_KEYS: [&str; 17] = [
     "input",
     "reason",
     "revision",
@@ -129,6 +139,7 @@ const TOP_KEYS: [&str; 16] = [
     "notes",
     "truncated",
     "code",
+    "claims",
 ];
 
 /// A binding row's 14 keys (`code-reads.md` "The binding row").
@@ -616,7 +627,8 @@ fn impact_schema() -> Value {
 /// `id` required; a root `oneOf`; the description reworded.
 #[test]
 fn get_impact_is_listed_as_a_read() {
-    assert_eq!(IMPACT_DESCRIPTION.len(), 2043, "the spec's figure");
+    // 2 043 until docs/features/task-claims.md, 2 048 (the limit) since.
+    assert_eq!(IMPACT_DESCRIPTION.len(), 2048, "the description's figure");
     for era in ERAS {
         let listed = listed_tool(era);
         assert_eq!(
@@ -643,10 +655,15 @@ fn get_impact_is_listed_as_a_read() {
         for key in ["oneOf", "anyOf", "allOf"] {
             assert!(input.get(key).is_none(), "{era:?}: a root {key}: {input}");
         }
+        // `task_id` since docs/features/task-claims.md "Data", **MCP**.
         assert_eq!(
             keys_at(input),
-            set(&["id", "symbol", "since", "depth"]),
+            set(&["id", "symbol", "since", "task_id", "depth"]),
             "{era:?}: {input}"
+        );
+        assert_eq!(
+            types_of(&input["properties"]["task_id"]),
+            set(&["null", "string"])
         );
         assert_eq!(
             types_of(&input["properties"]["since"]),
@@ -681,7 +698,10 @@ fn get_impact_is_listed_as_a_read() {
         assert_eq!(description, IMPACT_DESCRIPTION, "{era:?}: the spec's text");
         assert!(description.is_ascii());
         assert!(description.contains(DETERMINISM));
-        assert!(description.contains("spec impact REF | --symbol QPATH | --since REV [--depth N]"));
+        assert!(
+            description
+                .contains("spec impact REF | --symbol QPATH | --since REV | --task T [--depth N]")
+        );
         assert!(
             description.contains(&format!("above {OUTPUT_CAP_CHARS} characters")),
             "the cut is the CLI's"
@@ -1268,7 +1288,7 @@ fn get_impact_mirror_is_impact_json() {
     assert_eq!(keys_at(&schema), set(&TOP_KEYS));
     assert_eq!(
         keys_at(schema_at(&schema, "input")),
-        set(&["ref", "symbol", "since"])
+        set(&["ref", "symbol", "since", "task"])
     );
     assert_eq!(
         keys_at(schema_at(&schema, "seeds")),
@@ -1305,7 +1325,8 @@ fn get_impact_mirror_is_impact_json() {
     assert_eq!(
         keys_at(schema_at(&schema, "truncated")),
         set(&[
-            "nodes", "tested", "symbols", "tests", "tasks", "cards", "seeds", "delta"
+            "nodes", "tested", "symbols", "tests", "tasks", "cards", "seeds", "delta", "outside",
+            "mentions"
         ])
     );
     // docs/features/card-trace.md: a card's row, `truncated.cards` a count.
@@ -1807,7 +1828,8 @@ fn get_impact_carries_tested() {
                 .keys()
                 .map(String::as_str)
                 .collect();
-            assert_eq!(keys.len(), 16, "{}: 16 keys", call.label);
+            // 17 since docs/features/task-claims.md (`claims`, last).
+            assert_eq!(keys.len(), 17, "{}: 17 keys", call.label);
             let tested = document["tested"].as_array().expect("tested, a list");
             assert!(!tested.is_empty(), "{}: the evidence reached", call.label);
             let nodes: Vec<&str> = tested
@@ -1880,4 +1902,265 @@ fn keys_of_entry(entry: &Value) -> BTreeSet<String> {
         .keys()
         .cloned()
         .collect()
+}
+
+// ------------------------------------------------ task-claims (RM-0153)
+
+/// docs/features/task-claims.md "Data", **JSON**: `claims`' keys.
+const CLAIMS_KEYS: [&str; 7] = [
+    "task",
+    "status",
+    "base",
+    "counts",
+    "outside",
+    "mentions",
+    "mentions_more",
+];
+
+/// `claims.counts`' keys.
+const CLAIMS_COUNTS_KEYS: [&str; 7] = [
+    "claims",
+    "in_context",
+    "outside",
+    "unresolved",
+    "verifies",
+    "file_level",
+    "mentions",
+];
+
+/// `claims.counts.in_context`'s keys.
+const CLAIMS_IN_CONTEXT_KEYS: [&str; 4] = ["targets", "affected", "bundle", "base_claims"];
+
+/// An outside entry's keys.
+const OUTSIDE_KEYS: [&str; 13] = [
+    "id",
+    "kind",
+    "title",
+    "path",
+    "line",
+    "summary",
+    "relation",
+    "file",
+    "symbol",
+    "item_kind",
+    "item_line",
+    "added",
+    "tests",
+];
+
+/// A mention's keys.
+const MENTION_KEYS: [&str; 5] = ["id", "file", "line", "symbol", "item_kind"];
+
+/// `fixtures/code-claims` committed, a task on `LAW-T` approved there
+/// (`T-0001`), a second never approved (`T-0002`), then `h`'s body edited
+/// on disk: `LAW-V`, claimed on `h` alone, is outside the task's context.
+fn claims_project(label: &str) -> (Project, String, String) {
+    let project = Project::new(label, "code-claims");
+    let ready = project.task(&["LAW-T"], Some("Tally"), Some("approve"));
+    let draft = project.task(&["LAW-T"], None, None);
+    assert_eq!(
+        (ready.as_str(), draft.as_str()),
+        ("T-0001", "T-0002"),
+        "premise: the HOME's first tasks"
+    );
+    replace(
+        &project.root,
+        "src/ledger.rs",
+        "pub fn h() -> u32 {\n    1\n}",
+        "pub fn h() -> u32 {\n    1 + 0\n}",
+    );
+    (project, ready, draft)
+}
+
+/// docs/features/task-claims.md TC6, the MCP half: in both eras
+/// `get_impact {task_id}` answers as the CLI library's `spec impact --task
+/// T` (content its output, `structuredContent` its `--json` document, each
+/// walked against the output schema, every key required: `checked_call`),
+/// `depth` beside it as `--depth`; a never-approved task answers (its
+/// `claims.base` `null`), a task naming nothing is the exit-1 result (the
+/// document, `claims` `null`); two non-null of `id`, `symbol`, `since`,
+/// `task_id` (or none) are the form error, no `structuredContent`, before
+/// discovery. Both eras give the same documents. M: `task_id` dropped from
+/// the args (the form error on `{task_id}`); two inputs accepted.
+#[test]
+fn task_claims_tc6_get_impact_task_id_equals_the_cli() {
+    let (project, ready, draft) = claims_project("im-mcp-task");
+    let form = Want::Form(GET_IMPACT_ONE_FORM);
+    let calls = [
+        call("task", json!({"task_id": ready}), Want::Answered),
+        call(
+            "task, depth",
+            json!({"task_id": ready, "depth": 0}),
+            Want::Answered,
+        ),
+        call(
+            "task, the others null",
+            json!({"id": null, "symbol": null, "since": null, "task_id": ready}),
+            Want::Answered,
+        ),
+        call("draft", json!({"task_id": draft}), Want::Answered),
+        call("no task", json!({"task_id": "T-0099"}), Want::NotFound),
+        call(
+            "since, for the oracle",
+            json!({"since": "HEAD"}),
+            Want::Answered,
+        ),
+        call(
+            "id, task null",
+            json!({"id": "LAW-T", "task_id": null}),
+            Want::Answered,
+        ),
+        call("id, task", json!({"id": "LAW-T", "task_id": ready}), form),
+        call(
+            "symbol, task",
+            json!({"symbol": "h", "task_id": ready}),
+            form,
+        ),
+        call(
+            "since, task",
+            json!({"since": "HEAD", "task_id": ready}),
+            form,
+        ),
+        call(
+            "all four null",
+            json!({"id": null, "symbol": null, "since": null, "task_id": null}),
+            form,
+        ),
+    ];
+    let by_era = project.answers(&calls);
+    for results in &by_era {
+        let task = &pick(&calls, results, "task")["structuredContent"];
+        assert_eq!(
+            task["input"],
+            json!({"ref": null, "symbol": null, "since": null, "task": ready}),
+            "input as given"
+        );
+        let claims = &task["claims"];
+        assert_eq!(claims["task"], json!(ready), "{claims}");
+        assert_eq!(claims["status"], json!("ready"), "{claims}");
+        assert!(claims["base"].is_string(), "the snapshot's HEAD: {claims}");
+        assert_eq!(task["revision"], claims["base"], "--since <base>'s read");
+        let outside: Vec<&str> = claims["outside"]
+            .as_array()
+            .expect("outside, a list")
+            .iter()
+            .filter_map(|entry| entry["id"].as_str())
+            .collect();
+        assert_eq!(outside, ["LAW-V"], "{claims}");
+        assert!(
+            content_text(pick(&calls, results, "task"))
+                .lines()
+                .any(|line| line.starts_with("outside LAW-V | law | Vale | docs/laws.md:21 | ")),
+            "the outside line in content"
+        );
+        assert_eq!(
+            pick(&calls, results, "task, the others null")["structuredContent"],
+            *task,
+            "a null is absent"
+        );
+        let draft_claims = &pick(&calls, results, "draft")["structuredContent"]["claims"];
+        assert_eq!(draft_claims["task"], json!(draft), "{draft_claims}");
+        assert_eq!(draft_claims["status"], json!("draft"), "{draft_claims}");
+        assert_eq!(draft_claims["base"], Value::Null, "no snapshot");
+        assert_eq!(
+            pick(&calls, results, "no task")["structuredContent"]["claims"],
+            Value::Null,
+            "exit 1: claims null"
+        );
+        for label in ["since, for the oracle", "id, task null"] {
+            let document = &pick(&calls, results, label)["structuredContent"];
+            assert_eq!(document["claims"], Value::Null, "{label}: claims null");
+            assert_eq!(document["input"]["task"], Value::Null, "{label}");
+        }
+    }
+    for (one, two) in by_era[0].iter().zip(&by_era[1]) {
+        assert_eq!(
+            one.get("structuredContent"),
+            two.get("structuredContent"),
+            "both eras alike"
+        );
+    }
+}
+
+/// docs/features/task-claims.md "Data", **MCP**: `ImpactArgs` takes
+/// `task_id` (string or null, not required, the input stays flat);
+/// `ImpactDocument` mirrors `claims`, last, nullable, with closed shapes:
+/// its keys, `counts` and `in_context`'s, an outside entry's (its `tests`
+/// binding rows, `summary`, `kind`, `title` nullable, `added` a boolean),
+/// a mention's; `input` gains `task`, `truncated` `outside` and
+/// `mentions`. M: a key's mirror missing; `claims` not nullable.
+#[test]
+fn task_claims_tc6_the_mirror_types_claims() {
+    for era in ERAS {
+        let input = listed_tool(era)["inputSchema"].clone();
+        assert_eq!(
+            types_of(&input["properties"]["task_id"]),
+            set(&["null", "string"]),
+            "{era:?}: task_id"
+        );
+        assert_eq!(
+            flat_input_problems("get_impact", &input),
+            Vec::<String>::new(),
+            "{era:?}: the reads' flat input"
+        );
+    }
+    let schema = impact_schema();
+    assert!(keys_at(&schema).contains("claims"), "claims mirrored");
+    assert!(
+        types_of(schema_at(&schema, "claims")).contains("null"),
+        "claims nullable"
+    );
+    assert_eq!(keys_at(schema_at(&schema, "claims")), set(&CLAIMS_KEYS));
+    assert_eq!(
+        keys_at(schema_at(&schema, "claims.counts")),
+        set(&CLAIMS_COUNTS_KEYS)
+    );
+    assert_eq!(
+        keys_at(schema_at(&schema, "claims.counts.in_context")),
+        set(&CLAIMS_IN_CONTEXT_KEYS)
+    );
+    assert_eq!(
+        keys_at(schema_at(&schema, "claims.outside[]")),
+        set(&OUTSIDE_KEYS)
+    );
+    assert_eq!(
+        keys_at(schema_at(&schema, "claims.outside[].tests[]")),
+        set(&ROW_KEYS)
+    );
+    assert_eq!(
+        keys_at(schema_at(&schema, "claims.mentions[]")),
+        set(&MENTION_KEYS)
+    );
+    for path in [
+        "claims.base",
+        "claims.outside[].summary",
+        "claims.outside[].kind",
+        "claims.outside[].title",
+    ] {
+        assert!(
+            types_of(schema_at(&schema, path)).contains("null"),
+            "{path} nullable"
+        );
+    }
+    assert_eq!(
+        types_of(schema_at(&schema, "claims.outside[].added")),
+        set(&["boolean"]),
+        "added: a boolean"
+    );
+    for path in ["claims.mentions_more", "claims.counts.claims"] {
+        assert_eq!(
+            types_of(schema_at(&schema, path)),
+            set(&["integer"]),
+            "{path}: a count"
+        );
+    }
+    assert!(
+        types_of(schema_at(&schema, "input.task")).contains("null"),
+        "input.task nullable"
+    );
+    let truncated = keys_at(schema_at(&schema, "truncated"));
+    assert!(
+        truncated.contains("outside") && truncated.contains("mentions"),
+        "truncated counts the cut claims: {truncated:?}"
+    );
 }

@@ -3,12 +3,12 @@ class: canon
 tier: 2
 scope: [crates/specengine-core, crates/specengine-store, crates/specengine-cli, crates/specengine-http]
 owner: owner
-reviewed: 2026-10-21
+reviewed: 2026-12-20
 ---
 
 # Health's code rows: `assumes` and `unbound`
 
-Rows 4-5 of Health's "What is left" (06 s7) in `spec health [--json]` and its route, after row 3 (`health.md`): row 4 `assumes`, code resting on a queue item, or an `@assumes` on a node archived or in question; row 5 `unbound`, the nodes the project selects that no marker binds. Architecture rule: `architecture-code.md#health` (ADR-0047, ADR-0051). Row 6: `health-drift.md`. Health draws rows 4-5.
+Rows 4-5 of Health's "What is left" (06 s7) in `spec health [--json]` and its route, after row 3 (`health.md`): row 4 `assumes`, code resting on a queue item, or an `@assumes` on a node archived or in question; row 5 `unbound`, the nodes the project selects that no marker binds, and its coverage (`code-coverage.md`). Architecture rule: `architecture-code.md#health` (ADR-0047, ADR-0051). Row 6: `health-drift.md`.
 
 ## Rule
 
@@ -17,19 +17,19 @@ Visibility only: no check finding, rule or gate; nothing blocks (ADR-0012, ADR-0
 ## Reading
 
 - **Config**: row 3's bytes (`locate`, `load_config`), read once for every row.
-- **No `[code]`**: both rows `off`, cause ``<config> has no [code] table: the code layer is off (add [code] with roots)`` (refs' sentence), `code` null; nothing opened, no data directory resolved.
+- **A hub, then no `[code]`**: rows 4-6 `off`, `code` null; nothing opened, no data directory resolved. A hub (`HealthRequest.hosted`) holds no code: cause ``a hub holds no code: the code layer is off``, before `[code]` is read (a bad one too, `cannot` on a terminal). Else ``<config> has no [code] table: the code layer is off (add [code] with roots)`` (refs' sentence).
 - **Else one handle**, in `spec refs`' order: `open_index` (HOME, the data directory, the slug's DB created when absent); `corpus::indexed_in(…, true)` (the md index refreshed; its `CheckInput` feeds the judge and row 5); `refresh_code(…, false)` (`[code] frameworks` included), `require_complete()`; `code_refs()` (`None`: empty). Never `read_tree`, `collect_*`, `code_symbols`, role rows, `spec.lock` or git.
 - **Judging**: each stored marker's relation and binding word checked (one this build does not write: both rows `cannot`), its ID judged once by `refs::Corpus::judge`, then `symbols::maps` (`symbol-reads.md` "spec unmapped"): `Some` when the ID names nodes (`resolved`, `alias`, `ambiguous`) and the binding sits somewhere (`ron_ambiguous` too), never `unanchored` or `cannot_verify`. Each mention's binding goes through `place`. A row's `binding` is `spec refs`' word: `ron_ambiguous` reads `ron`.
 - **The queue**: opened only when row 4 judges a marker, by `SqliteQueue::open_existing` (no file, or an index-only DB: empty, `queue-backup.md` "Store"), `git_common_dir: None` (every repository).
 
 ## Document
 
-`{documents, amendments, notes, code, assumes, unbound, drift}`, the first three row 3's (`health.md` "spec health"), `drift` row 6's; every key present, absent `null`, uncut; key sets in `fixtures/daemon-keys.json` (81).
+`{documents, amendments, notes, code, assumes, unbound, drift}`, the first three row 3's (`health.md` "spec health"), `drift` row 6's; every key present, absent `null`, uncut; key sets in `fixtures/daemon-keys.json` (195).
 
 - `code` (`HealthCode`): `{files, rs, ron, skipped}`, `spec refs`' count of the stored files; `null` unless the index was read.
 - A row (`HealthAssumes`, `HealthUnbound`): `{state, causes, counts, rows}`: `state` `measured`, `off`, `not_configured` (row 5) or `cannot`; `causes` the lines behind any other state, else `[]`; `counts`, `rows` `null` unless `measured`, never a 0.
 - `AssumesCounts {markers, rows, pending, as_assumed, otherwise, applied, rejected, unknown, archived, in_question}`, `AssumesRow {id, state, path, line, column, relation, proposal, node}`, `AssumedProposal {kind, status, choice, record_id, record_path, reason}`, `AssumedNode {id, path, line, status, successor, proposals}`.
-- `UnboundCounts {rules, selected, bound, unbound}`, `UnboundRow {id, kind, title, path, line, rules, mentions, markers}`, `UnboundMarker {path, line, column, relation, id_state, binding, reason}`.
+- `UnboundCounts {rules, selected, bound, unbound, coverage}` (`UnboundCoverage`, `CoverageGroup`: `code-coverage.md`), `UnboundRow {id, kind, title, path, line, rules, mentions, markers}`, `UnboundMarker {path, line, column, relation, id_state, binding, reason}`.
 
 ## Row 4: assumes
 
@@ -53,21 +53,7 @@ Row 4 alone `cannot`, whole: `PR` in `[ids]` (`<config>: <clash>`); a queue erro
 
 ## Row 5: unbound
 
-**Rules**: `[[health.bound]]` in `specengine.toml`, read only here.
-
-```toml
-[[health.bound]]  # every live law
-kinds = ["law"]
-[[health.bound]]  # accepted canon, by code or data
-paths     = ["docs/spec/**"]
-classes   = ["canon"]
-when      = { status = "accepted" }
-relations = ["implements", "configures"]
-```
-
-- `[health]` holds `bound` alone; `ProjectConfig` only name-checks `health`: a bad rule fails no other command, `spec check` judges none. No table, an empty one or `bound = []`: `not_configured`, cause ``no [[health.bound]] rule: which nodes must be bound is the project's to declare``, never "all unbound".
-- Selectors `kinds`, `classes`, `paths`, `when`: `[[check.rules]]`' grammar (`spec-check-process.md` "A rule"), at least one, ANDed, a list's items ORed. `relations`: optional, non-empty, of `implements`, `verifies`, `configures`, `assumes`; default the first three.
-- Errors: the first by line, `<config>:<line>: <message>`: row 5 `cannot`. Check's, prefixed `` `[[health.bound]]` `` (`` without a selector: give `kinds`, `classes`, `paths` or `when`; `when` is a table of front-matter key = "value" ``); another key: the TOML reader's `unknown field …`.
+**Rules**: `[[health.bound]]` in `specengine.toml`, read only here: selectors `kinds`, `classes`, `paths`, `when` (`[[check.rules]]`' grammar) and `relations` (default `implements`, `verifies`, `configures`); none: `not_configured`; a bad one: row 5 `cannot`. Grammar, causes and errors: `code-coverage.md` "Rules".
 
 **Candidates** (core `bound_candidates`): live (`is_live`) nodes with an ID in a file whose front-matter reads, from the md index's `CheckInput`. A document by its own fields (`kind:`, else its ID's prefix kind); a `{#ID}` section by its ID's prefix kind and its document's class, path and front-matter.
 
@@ -75,11 +61,11 @@ relations = ["implements", "configures"]
 
 **Rows** by path bytes, line, ID. `rules`: 1-based indices (config order) of the rules it fails; `mentions`: stored mentions whose judged nodes hold it (a look-alike's fix node too), ADR-0016's adoption signal; `markers`: every marker whose judged nodes hold it, by path, line, column, `reason` the first that applies of `homoglyph`, `unanchored`, `cannot_verify`, `relation`.
 
-State, by precedence: `off`; `not_configured`; `cannot`, every cause (`[health]`'s, then the code's); `measured`.
+State, by precedence: `off` (a hub, then no `[code]`); `not_configured`; `cannot`, every cause (`[health]`'s, then the code's); `measured`, with coverage per relation group (`code-coverage.md`).
 
 ## Text
 
-AC-3's tree (`code-a`, `kinds = ["law"]`; row 6 elided): row 3's amendment lines; rows 4, 5, 6's rows, row 5's markers two spaces in; each row's summary, or `<row>: off|not configured|cannot: <cause>` per cause; `code:`, after row 6's summary, only when the index was read; row 3's last line.
+AC-3's tree (`code-a`, `kinds = ["law"]`; row 6 elided): row 3's amendment lines; rows 4, 5, 6's rows, row 5's markers two spaces in; each row's summary (row 5's, then `coverage:`), or `<row>: off|not configured|cannot: <cause>` per cause; `code:`, after row 6's summary, only when the index was read; row 3's last line.
 
 ```text
 assumes | otherwise | PR-0042 | crates/tally/src/counter.rs:40:8 | assumes | question applied {"answer":"No"} | record DEC-0003 docs/decisions/DEC-0003.md
@@ -89,6 +75,7 @@ unbound | LAW-DEFAULT | law | Default | docs/spec/limits.md:16 | rules 1 | menti
   implements | crates/tally/src/broken.rs:4:4 | resolved | cannot_verify | cannot_verify
 assumes: 2 rows of 3 markers: 0 pending, 0 as_assumed, 1 otherwise, 0 applied, 0 rejected, 1 unknown, 0 archived, 0 in_question
 unbound: 2 of 5 selected nodes, 1 rules
+coverage: code 3 of 5 (60 %), tests 1 of 5 (20 %)
 code: 8 files (.rs 7, .ron 1), skipped 0
 spec health: 6 documents, 0 unapplied amendments
 ```
@@ -103,7 +90,7 @@ Rows 4-5 `cannot`, `code` null, row 3 measured, exit 0: a bad `[code]` (`<config
 
 ## Route
 
-`GET /api/projects/:p/health` (`health.md` "Route"): any row state a 200, the CLI's bytes; a 503 only on row 3's exit 2. It writes the data directory's indexes in the project's turn; the first call builds the whole code index there (`full_ms`), no timeout bounding it (`serve.md` "Concurrency").
+`GET /api/projects/:p/health` (`health.md` "Route"): any row state a 200, the CLI's bytes; a 503 only on row 3's exit 2. It writes the data directory's indexes in the project's turn; a terminal's daemon builds the whole code index there on the first call (`full_ms`), no timeout bounding it (`serve.md` "Concurrency"); a hub (`app.hub.is_some()`) opens no code, rows 4-6 `off`.
 
 ## Known limits
 
@@ -117,8 +104,8 @@ Rows 4-5 `cannot`, `code` null, row 3 measured, exit 0: a bad `[code]` (`<config
 |---|---|
 | core `health_toml.rs`, `project_toml.rs` | `HealthConfig {bound}` (`from_toml(text, scheme, relations, default_relations)`), `BoundRule {kinds, classes, paths, when, relations, line}`; `RawFile.health` |
 | core `check/health.rs` | `bound_candidates(files, rules) -> Vec<BoundCandidate {file, ord, rules}>` |
-| CLI `health_code.rs` | `code_rows(env, project, text) -> (CodeRows {code, assumes, unbound, messages}, CodeShare)`: reading, the pure row-4 judge `decided`, binding, text; `RowState`, `CodeRow`, `AssumedState`, row types re-exported |
-| CLI `health.rs` | `HealthOutcome.code_rows`, after row 3 |
+| CLI `health_code.rs` | `code_rows(env, project, text, hosted) -> (CodeRows {code, assumes, unbound, messages}, CodeShare)`: reading, the pure row-4 judge `decided`, binding, coverage, text; `RowState`, `CodeRow`, `AssumedState`, row types (`UnboundCoverage`, `CoverageGroup` too) re-exported |
+| CLI `health.rs` | `HealthRequest.hosted` (`false` but on a hub); `HealthOutcome.code_rows`, after row 3 |
 | CLI `symbols.rs` | `maps<'s>(marker, judged) -> Result<Option<Place<'s>>, CliError>`, `unmapped.rs`' too |
 | CLI `refs.rs` | `no_code_table`, `Corpus::node_line`, shared |
 | store `queue.rs`, `queue/state.rs` | `index_only` (`user_version` 0, no `proposals`): the empty read; `schema_version()`, read only |
@@ -126,4 +113,4 @@ Rows 4-5 `cannot`, `code` null, row 3 measured, exit 0: a bad `[code]` (`<config
 
 ## Tests
 
-CLI `tests/health.rs`, `health_rows/` (parity, failures, read-only, determinism, genre), `code_refs_walk.rs` (`NEW_MODULES` 18); store `queue_bare_reads.rs`; http `tests/health.rs`, `daemon_keys.rs` (81 sets); UI `daemonKeys.test.ts`. TE-7, manual (`#[ignore]`): CLI and http `health_code_pilot.rs`.
+CLI `tests/health.rs`, `health_rows/` (parity, failures, read-only, determinism, genre, `a_hub_holds_no_code_rows_4_to_6_off`, coverage), `code_refs_walk.rs` (`NEW_MODULES` 18); store `queue_bare_reads.rs`; http `tests/health.rs` (`a_hub_serves_rows_4_to_6_off`), `daemon_keys.rs` (195 sets); UI `daemonKeys.test.ts`. TE-7, manual (`#[ignore]`): CLI and http `health_code_pilot.rs`.

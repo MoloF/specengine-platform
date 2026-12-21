@@ -1,0 +1,13 @@
+// Tuning of the buoy yard (LAW-YARD).
+// @configures LAW-YARD@1
+Yard( // @configures LAW-BEAM
+    zeta: /* @configures LAW-ZETA */ 1, alpha: /* @configures LAW-ALPHA */ 2,
+    // @configures LAW-ZONE
+    zone: "north",
+    // @configures LAW-LAMP@1
+    lamp: 3,
+    lamp: 4, // @configures LAW-LAMP
+    // @configures LAW-ANCHOR
+    anchor: (5, 6),
+    // @configures LAW-DRIFT
+)

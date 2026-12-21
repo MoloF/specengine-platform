@@ -28,6 +28,9 @@
 //!   direct child ID sections by position, else its document), at most
 //!   [`PRACTICE_RULES_MAX`] per practice, the rest counted in
 //!   [`BundleLayers::practices_more`]. By discipline, never by kind.
+//! - Layer 11, claims (task spec `bundle-claims`): no candidate here; the
+//!   CLI fills it with the nodes the markers in the targets' bound code
+//!   name, by relation, never by kind.
 //!
 //! A node is a candidate once, in its first layer; within a layer by (path,
 //! position), ancestors nearest first per target.
@@ -57,11 +60,15 @@ pub enum BundleLayer {
     /// The rules of the asked disciplines' practices (ADR-0084): filled
     /// only by [`bundle_layers_with`].
     Practices,
+    /// The nodes the code on and beside the targets' bound code claims
+    /// (task spec `bundle-claims`): the CLI's, by marker relation; no
+    /// candidate here.
+    Claims,
 }
 
 impl BundleLayer {
     /// Every layer, in print order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Targets,
         Self::OpenQuestions,
         Self::Ancestors,
@@ -72,6 +79,7 @@ impl BundleLayer {
         Self::Terms,
         Self::Tests,
         Self::Practices,
+        Self::Claims,
     ];
 }
 

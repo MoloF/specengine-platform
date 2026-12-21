@@ -11,7 +11,7 @@ The spec is a tree of documents and sections named by IDs, read as it is on disk
 
 ## Order
 
-1. **The bundle first.** Call `get_context_bundle` with the IDs (or root-relative `.md` paths) your task names, in `node_ids`. One answer holds the targets, their open questions, ancestors, criteria, the code bound to them with each binding's `sync`, decisions, neighbours, terms and the tests bound to them or their criteria; what did not fit the budget is named by ID (a binding by its symbol, else its file) with its cost.
+1. **The bundle first.** Call `get_context_bundle` with the IDs (or root-relative `.md` paths) your task names, in `node_ids`. One answer holds the targets, their open questions, ancestors, criteria, the code bound to them with each binding's `sync`, decisions, neighbours, terms, the tests bound to them or their criteria and the other rules their code claims; what did not fit is named by ID (a binding by its symbol, else its file) with its cost.
    With no ID known, call `search` first with a `query` of plain words, then bundle the hits you need by their IDs (else their paths).
 2. **Then narrow, only where the bundle is not enough:**
    - one node's current text and `ancestors`, its path from the top: `get_node` with its `id`; add `with: ["links"]` for its links both ways, `with: ["bindings"]` for the code bound to it and whether it still matches the spec (each binding's `sync`);
@@ -20,7 +20,7 @@ The spec is a tree of documents and sections named by IDs, read as it is on disk
    - the ordered flow, its typed edges and gap rows, which stop nothing: `get_flow`; if too large, from a `root`, to a `depth`, or `in_flow: true` to keep only what is in the flow;
    - the state of a node against the cards answering it, which stops nothing: `get_trace`, with a `ref` to read one node and what it holds;
    - an item at a line or a name, and the spec markers bound to it, before you change code (the project's config needs a `[code]` table): `find_symbols` with exactly one of `at` (a path, a colon and the line), `query` (a name or the end of a qualified path), `node` (an ID) or `file` (a code file);
-   - what in the code binds a node: `refs` with its `id`, the markers and the mentions naming it;
+   - the markers and mentions naming a node: `refs` with its `id`;
    - where code has no spec: `unmapped`, with a `path` (a code root, a directory or a code file), or without one for every root;
    - where does X go in a project: `get_guide`, then a `topic` of its index.
 3. **Files last.** Open spec files directly only for what the tools did not give you; never read the whole spec instead of a `search`.

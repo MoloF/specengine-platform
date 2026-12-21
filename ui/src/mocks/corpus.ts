@@ -722,14 +722,16 @@ const LAYERS: readonly [keyof BundleLayers, string][] = [
   ["terms", "Terms"],
   ["tests", "Tests"],
   ["practices", "Practices"],
+  ["claims", "Claims"],
 ];
 
 /**
- * The layers of nodes: every layer but 5 and 9, which hold code rows. The mock has no code, so
- * those two stay empty, with no heading and no note, as without `[code]`
- * (docs/features/bundle-bindings.md "UI and daemon keys").
+ * The layers of nodes: every layer but 5 and 9, which hold code rows, and 11, the nodes the code
+ * claims. The mock has no code, so those three stay empty, with no heading and no note, and
+ * `claims_summary` null, as without `[code]` (docs/features/bundle-bindings.md "UI and daemon keys";
+ * docs/features/bundle-claims.md "Data").
  */
-type NodeLayer = Exclude<keyof BundleLayers, "bindings" | "tests">;
+type NodeLayer = Exclude<keyof BundleLayers, "bindings" | "tests" | "claims">;
 
 /** Which links bring a candidate into which layer, in the target's direction. */
 const BY_LINK: readonly [NodeLayer, string, "in" | "out" | "both"][] = [
@@ -766,6 +768,7 @@ function emptyBundle(refs: string[], reason: string): BundleView {
     layers: null,
     tail: null,
     more: null,
+    claims_summary: null,
   };
 }
 
@@ -903,6 +906,7 @@ export function bundleOf(corpus: MockCorpus, options: BundleOptions): BundleView
     tests: [],
     // The daemon's bundle route asks no discipline: layer 10 stays empty (docs/features/department-practices.md "Acceptance criteria", DP5).
     practices: [],
+    claims: [],
   };
   let body = title;
   targets.forEach((target, index) => {
@@ -984,6 +988,7 @@ export function bundleOf(corpus: MockCorpus, options: BundleOptions): BundleView
     layers,
     tail,
     more,
+    claims_summary: null,
   };
 }
 

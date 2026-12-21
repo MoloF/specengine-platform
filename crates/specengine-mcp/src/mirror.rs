@@ -478,6 +478,10 @@ pub(crate) struct BundleDocument {
     pub layers: Option<BundleLayers>,
     pub tail: Option<Vec<BundleTail>>,
     pub more: Option<usize>,
+    // `docs/features/bundle-claims.md` "Acceptance criteria", BC7.
+    /// Layer 11's claims line and counts; `null` when no code row was read
+    /// (no `[code]` table, or the code layer could not be read).
+    pub claims_summary: Option<ClaimsSummary>,
 }
 
 /// Every layer, in print order, its items (`[]` when empty); bindings and
@@ -501,6 +505,83 @@ pub(crate) struct BundleLayers {
     /// The rules of the asked disciplines' practices, each a header and its
     /// text; `[]` without `disciplines`.
     pub practices: Vec<BundleItem>,
+    // `docs/features/bundle-claims.md` "Acceptance criteria", BC7.
+    /// The nodes the markers on and beside the targets' bound code claim,
+    /// each a header, where its claim sits and a document's summary; `[]`
+    /// without a `[code]` table.
+    pub claims: Vec<BundleClaimItem>,
+}
+
+/// A layer 11 item: a bundle item, key for key, then where its claim sits.
+#[derive(JsonSchema)]
+pub(crate) struct BundleClaimItem {
+    pub name: String,
+    pub kind: Option<String>,
+    pub title: Option<String>,
+    pub path: String,
+    pub line: usize,
+    pub form: ItemForm,
+    /// Always `null`.
+    pub status: Option<String>,
+    /// Always `null`.
+    pub via: Option<Vec<FollowedType>>,
+    /// Always `null`.
+    pub working_answer: Option<WorkingAnswer>,
+    pub tokens_est: u32,
+    pub archived: bool,
+    pub claim: Option<BundleClaim>,
+}
+
+/// A claim node's first site: its claiming marker's row.
+#[derive(JsonSchema)]
+pub(crate) struct BundleClaim {
+    pub relation: ClaimRelation,
+    pub scope: ClaimScope,
+    pub file: String,
+    /// The row's symbol (a RON value's path); `null` keyless.
+    pub symbol: Option<String>,
+    pub item_kind: Option<String>,
+    /// The row's line; `null` for a module and keyless.
+    pub line: Option<u64>,
+    /// The node's claim sites in the bound files, at least 1.
+    pub sites: usize,
+}
+
+/// A marker relation that claims.
+#[derive(JsonSchema)]
+#[schemars(rename_all = "lowercase")]
+pub(crate) enum ClaimRelation {
+    Implements,
+    Configures,
+    Assumes,
+}
+
+/// Where a claim sits beside the targets' bound items.
+#[derive(JsonSchema)]
+#[schemars(rename_all = "snake_case")]
+pub(crate) enum ClaimScope {
+    SameItem,
+    SameFile,
+}
+
+/// Layer 11's claims line and counts.
+#[derive(JsonSchema)]
+pub(crate) struct ClaimsSummary {
+    /// The claims line's IDs, at most `CLAIMS_NAMED_MAX`.
+    pub unplaced: Vec<String>,
+    /// The claim nodes past them, neither named nor placed.
+    pub more: usize,
+    /// `spec symbols --file <path>` when `more` is not 0, else `null`.
+    pub pointer: Option<String>,
+    /// The same-item mentions' IDs, at most `CLAIMS_MENTIONS_MAX`.
+    pub mentions: Vec<String>,
+    pub mentions_more: usize,
+    pub file_mentions: usize,
+    pub unresolved: usize,
+    pub verifies: usize,
+    /// The also line (the counts above) is in the body, last in layer 11;
+    /// `false` when it was left out or there is none (every count zero).
+    pub also_placed: bool,
 }
 
 /// A code binding placed in the body: a binding row, key for key, then
@@ -596,6 +677,7 @@ pub(crate) enum LayerKey {
     Terms,
     Tests,
     Practices,
+    Claims,
 }
 
 // ------------------------------------------------------------------- queue
@@ -2489,11 +2571,13 @@ pub(crate) struct RoadmapPoolTask {
 
 // ------------------------------------------------------------------ impact
 //
-// `spec impact REF | --symbol QPATH | --since REV [--depth N] --json`,
-// `get_impact`'s document: the nodes as `spec graph`'s node object, the
-// rows as the reads show them; a node's kind, an item's kind and a layer
-// are free strings. `revision`, `delta` and `truncated.delta` are
-// `--since`'s; `delta.renamed` is always `null`.
+// `spec impact REF | --symbol QPATH | --since REV | --task T [--depth N]
+// --json`, `get_impact`'s document: the nodes as `spec graph`'s node
+// object, the rows as the reads show them; a node's kind, an item's kind
+// and a layer are free strings. `revision`, `delta` and `truncated.delta`
+// are `--since`'s (and `--task`'s); `delta.renamed` is always `null`;
+// `claims`, `truncated.outside` and `truncated.mentions` are `--task`'s
+// (`docs/features/task-claims.md` "Data").
 
 /// `spec impact --json`.
 #[derive(JsonSchema)]
@@ -2544,15 +2628,102 @@ pub(crate) struct ImpactDocument {
     /// read: a bad `[code]`, an incomplete walk, the data directory);
     /// `symbol`'s lookup walk's when the rows' read none.
     pub code: Option<CodeCount>,
+    // `docs/features/task-claims.md` "Acceptance criteria", TC6.
+    /// `task_id`'s claims on the changed code items; `null` for `id`,
+    /// `symbol` and `since`, and when the result is an error.
+    pub claims: Option<ImpactClaims>,
 }
 
-/// The input as given: one of `ref`, `symbol` and `since`.
+/// The input as given: one of `ref`, `symbol`, `since` and `task`.
 #[derive(JsonSchema)]
 pub(crate) struct ImpactInput {
     #[schemars(rename = "ref")]
     pub reference: Option<String>,
     pub symbol: Option<String>,
     pub since: Option<String>,
+    pub task: Option<String>,
+}
+
+/// The rules claimed on the code a task changed since its approval's
+/// commit, each in the task's context or outside it.
+#[derive(JsonSchema)]
+pub(crate) struct ImpactClaims {
+    pub task: String,
+    pub status: TaskState,
+    /// The snapshot's commit, its full ID; `null` before approval (nothing
+    /// compared, a note says so).
+    pub base: Option<String>,
+    pub counts: ImpactClaimCounts,
+    /// The printed claims outside the task's context, in site order.
+    pub outside: Vec<ImpactOutside>,
+    /// The printed mentions on changed items, in site order, at most
+    /// `TASK_CLAIMS_MENTIONS_MAX`.
+    pub mentions: Vec<ImpactMention>,
+    /// The mentions past that cap.
+    pub mentions_more: usize,
+}
+
+#[derive(JsonSchema)]
+pub(crate) struct ImpactClaimCounts {
+    /// Claimed nodes on changed items: in context and outside.
+    pub claims: usize,
+    pub in_context: ImpactInContext,
+    pub outside: usize,
+    /// Distinct IDs on changed items naming no node.
+    pub unresolved: usize,
+    /// Distinct nodes `verifies` markers on changed items name.
+    pub verifies: usize,
+    /// Nodes claimed only on the changed files' module or unchanged items.
+    pub file_level: usize,
+    /// Mentioned nodes, listed and past the cap.
+    pub mentions: usize,
+}
+
+/// The claims in context, each by its first reason.
+#[derive(JsonSchema)]
+pub(crate) struct ImpactInContext {
+    pub targets: usize,
+    pub affected: usize,
+    pub bundle: usize,
+    pub base_claims: usize,
+}
+
+/// A claim outside the task's context: its node, its claim site.
+#[derive(JsonSchema)]
+pub(crate) struct ImpactOutside {
+    /// Its ID, else its path.
+    pub id: String,
+    /// Free: the project's kinds.
+    pub kind: Option<String>,
+    pub title: Option<String>,
+    pub path: String,
+    pub line: usize,
+    /// A document's summary; `null` for a section or none.
+    pub summary: Option<String>,
+    pub relation: ClaimRelation,
+    pub file: String,
+    pub symbol: String,
+    /// The item's kind as the code layer names it.
+    pub item_kind: String,
+    pub item_line: usize,
+    /// The marker is absent at the base on that item.
+    pub added: bool,
+    /// Its `verifies` bindings and those of the sections within it, in
+    /// verify's row order (`[]`: no test reaches it); `null` when the
+    /// code layer could not be read.
+    pub tests: Option<Vec<BindingRowShape>>,
+}
+
+/// A resolving ID in a comment of a changed item, not a marker.
+#[derive(JsonSchema)]
+pub(crate) struct ImpactMention {
+    /// The node's ID, else its path.
+    pub id: String,
+    pub file: String,
+    pub line: usize,
+    pub symbol: String,
+    /// The item's kind as the code layer names it.
+    pub item_kind: String,
 }
 
 /// The code items the commit and the files on disk differ by, each list
@@ -2646,6 +2817,9 @@ pub(crate) struct ImpactTruncated {
     pub cards: usize,
     pub seeds: Option<usize>,
     pub delta: Option<usize>,
+    /// `task_id`'s outside claims and mentions; `null` otherwise.
+    pub outside: Option<usize>,
+    pub mentions: Option<usize>,
 }
 
 // -------------------------------------------------------------------- code
@@ -2836,6 +3010,7 @@ pub(crate) enum CodeTarget {
     Item,
     Module,
     Ron,
+    File,
 }
 
 // `get_impact`'s seeds keep these three words; `find_symbols` has its own
@@ -2931,7 +3106,8 @@ pub(crate) struct SymbolsDocument {
 #[derive(JsonSchema)]
 pub(crate) struct SymbolsTarget {
     pub target: CodeTarget,
-    /// An item's or a module's qpath; a data path as `<path>#<field path>`.
+    /// An item's or a module's qpath; a data path as `<path>#<field path>`;
+    /// a file target's path.
     pub qpath: String,
     pub name: Option<String>,
     pub discriminator: Option<String>,
@@ -2950,11 +3126,11 @@ pub(crate) struct SymbolsTarget {
     pub mentions: Option<usize>,
     pub bindings: Vec<SymbolsBinding>,
     /// The role rows shown on an item, by layer, word, path, line; an
-    /// empty list on a module or a data path; `null` when the project's
-    /// code table lists no frameworks.
+    /// empty list on a module, a data path or a file target; `null` when
+    /// the project's code table lists no frameworks.
     pub roles: Option<Vec<SymbolsRole>>,
     /// An item's state in the stored advisory snapshot; `null` without
-    /// one and on a module or a data path.
+    /// one and on a module, a data path or a file target.
     pub c_state: Option<SnapshotState>,
     /// The item's shown moniker, `<raw> #<value>` when several items of
     /// its file share one; `null` unless `c_state` is moniker.

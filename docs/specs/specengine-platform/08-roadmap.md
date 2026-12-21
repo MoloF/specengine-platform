@@ -721,6 +721,44 @@ Each slice adds a soak row (ADR-0086).
 
 From the hub's web UI at 100+ proposals a day, nine items: (1) approve and confirm faster; (2, 3) dialogs that never jump, one structure; (4) no Board scroll on closing a card; (5) Board search by card number; (6) Questions' item in a modal; (7) a pasted `PR-10001.` cleaned, the arrows stepping the ID; (8) collapsible Board columns; (9) what Questions lists against the Inbox. Items 2-9: RM-0148 `ui-ergonomics`, **shipped 2026-12-05** (`docs/canon/ui-dialogs.md`, `board-lanes.md`; UE2, his look check, open); item 1: RM-0149 `inbox-fast-confirm`, **shipped 2026-12-06** (`docs/canon/hub-fast-confirm.md`: Shift+A or Shift+R stages, then confirms each item in one dialog, then shows the next, nothing sent for it until his act); UI-only. **His decision on item 1**, asked that day: one modal per item, within ADR-0061, no new ADR; Shift+A or Shift+R (or a Shift+click) opens one dialog, the pick, the diff or question, one Confirm; Enter confirms; then the next item. Q1-Q4 settled: Q4 by his order below, Q1-Q3 on their working answers (`docs/features/inbox-fast-confirm.md` "Implementation"). **A tenth item** that day: (10) notices that push the content become notifications top right, readable in detail, with a list of all his own acts and no act notice on the page: RM-0150 `ui-notifications`, **shipped 2026-12-05** (`docs/canon/ui-notifications.md`; NT6, his look, open). **His answers:** the order RM-0148 → RM-0150 → RM-0149; the list in `sessionStorage`, per tab and login; a confirm whose answer carries notes stays in its dialog ("important information must be read, skipping is not allowed"); no "keep until I close" switch ("just a notification and that's it, no such feature needed for now"). The three released as 0.52.3, a version-only PATCH.
 
+#### Owner's word, 2026-12-20: code claims
+
+**The finding.** A measurement on a pilot consumer project (unnamed here) found a context-selection gap, not a budget problem: the bundle draws candidates only through spec links, while code reaches the spec through markers, so the rules claimed by the code around a task's targets, and by the code a task edits, are never candidates. Of 46 claims in the items real tasks changed, 5 were in their bundles, at 10 000 tokens and at a million alike; of 138 co-claims of single-target tasks, 13. Nothing afterwards compares what was edited with what was read, so the miss is silent. The marker grammar also turned prose into markers: 20 of 288.
+
+**His words**, in chat, in Russian; translations: "can we fix all of it?"; "then the development skills must be updated too, so this is stated explicitly"; "do it all through subagents, fix it so everything is covered, then we check for errors on the game: it has a large number of documents, it will be the reference test". Later that day, on E3 and E6: "keep E3 and E6 in the pool, do the rest; at the end we re-check whether these items are still relevant and prove with tests what they affect and whether they pay off".
+
+**The release**, the umbrella `code-claims`, no ADR (it rests on ADR-0008, -0010, -0012, -0016, -0018, -0027, -0046, -0047, -0051, -0085, -0086); order S1 → S2 → S3 → S4 → (S5 ∥ S6) → S7 → RT; one tag after RT, each slice bumping the plugin as `plugin-files.md` requires.
+
+| # | Item | Slug | What | Waits on |
+|---|---|---|---|---|
+| S1 | RM-0151 | `marker-position` | a keyword is a marker only where a marker can begin; shipped 2026-12-20 | - |
+| S2 | RM-0152 | `bundle-claims` | layer 11 `claims`, every claim named; plugin 0.53.0; shipped 2026-12-20 | RM-0151 |
+| S3 | RM-0153 | `task-claims` | `spec impact --task`, the claims outside a task's context; plugin 0.53.0; shipped 2026-12-20 | RM-0152 |
+| S4 | RM-0154 | `claims-recall` | `specengine-eval claims`; shipped 2026-12-20; holds the reference test RT1-RT7, met 2026-12-21 | RM-0153 |
+| S5 | RM-0155 | `claims-rules` | R1′-R7 in the plugin texts, the guide, a snippet, a preset; plugin 0.53.1; shipped 2026-12-20 | RM-0154 |
+| S6 | RM-0156 | `claims-coverage` | Health's row 5 coverage per relation group; a hub's rows 4-6 `off`; CV5, the owner's look, open; shipped 2026-12-20 | RM-0154 |
+| S7 | RM-0162 | `symbols-file-claims` | found in S5's review: `find_symbols {file}` lists module, RON and bound-to-nothing markers, marked targets first under the cap; 0.53.0's `SCHEMA_PINS` amended, plugin 0.53.1; shipped 2026-12-20 | RM-0156 |
+
+**Working answers** (the analyst's, adopted under ADR-0012; he may step in): forward claims always named, a line up to a cap, then `+k` and a pointer; scope same item, then same file; reverse granularity changed items, file-level co-claims counted only; relations `implements`, `configures`, node-resolving `assumes`, `verifies` apart; mentions item level apart under a cap, file level a count; the grammar positional, a prose keyword nothing; the reverse check in `impact --task` and `get_impact {task_id}`, its base the snapshot's commit; S3 does not start RM-0141, which later reuses its seeds; R1′ (a revision only when the item was brought in line), R2′ (an untested rule named; a question only on a behaviour change); E2 lite now. The caps (32 claims, 8 and 16 mentions): RT6 kept them.
+
+**Deferred**, cost against value:
+
+| Item | Slug | Why | Cost | State |
+|---|---|---|---|---|
+| RM-0157 (E3) | `gate-claims-note` | contradicts ADR-0039 and `gate.md` "Rule": a warning past `GATE_DEADLINE` becomes a block; the hook's line likely never reaches the model | 6-10 h with an ADR | in the pool by his word; studied 2026-12-21: close, his word open |
+| RM-0158 (E6) | `claims-call-neighbours` | no resolved call edges in layer A; ECS couples through data; layer C at read time contradicts ADR-0049 | spike 3-4 h, then 10-14 h | in the pool by his word; studied 2026-12-21: keep, narrowed, his word open |
+| RM-0159 (E2) | `affected-code` | a tasks column, queue schema 18, `STATE_FORMAT`, an MCP input | 6-9 h | pool; automates E2-lite |
+| RM-0160 | `tail-overflow` | 78 candidates only counted at the ceiling: a general limit | 4-6 h | pool |
+| RM-0161 | `claims-soak` | no soak exercises code rows | 3-5 h | pool |
+| RM-0163 (S7's Q5) | `task-claims-unbound` | `impact --task` never lists a marker bound to nothing; RT2 shares the blind spot | 2-3 h | pool; studied 2026-12-21: close, his word open |
+| RM-0164 (RT's find) | `claims-cleanup` | `specengine-eval claims` leaves the head's worktree (about 170 MB on a pilot) and its scratch `HOME` (0.3-0.75 GB a run) under `--out` | 0.5 h | pool |
+
+**The reference test**, 2026-12-21, on the final head 0.53.1 against the published 0.52.3, two pilots, both read-only: RT1-RT7 met (`docs/features/claims-recall.md`; counts only, `docs/canon/code-claims-recall.md` "Reference run"). Co-claims named 140 of 140 (0.52.3: 3 at 2 000, 11 at 10 000), changed-item claims unseen 0 (7 outside, each printed by `spec impact --task`), bundle p95 220 ms against 211; RT1's `before` is the 0.52.3 run's, a working answer adopted that day. His gates RU5 and CV5 open.
+
+**The value study**, 2026-12-21, on his later word of 2026-12-20: a scratch measurement on the pilot with markers, five real tasks, read-only, counts only; figures, method and what it did not cover in each item's "Value study". RM-0157 (E3): the 7 outside claims are all in one task and R3 at its base lists the 6 that existed then, so the note adds nothing for an agent that follows R3; recommended: close, reopen only if transcripts show R3 routinely skipped. RM-0158 (E6): of 13 hand-judged call neighbours 2 are load-bearing, both hop-1 callers, 1 invisible to every current surface across 5 tasks; recommended: keep in the pool, narrowed to hop-1 callers with unique resolution in `impact --task`, re-measured after 10 more tasks or past about 2 % claimed functions. RM-0163: 0 new task-node pairs; recommended: close, anchoring the markers is cheaper. Statuses unchanged: each decision, then the commit and tag, awaits his word.
+
+Open after every slice, made visible, not closed: unmarked code, coupling through data, stale markers, agents skipping the rules. Estimate, agent wall-clock: 30-48 h, critical path 24-40 h.
+
 ## 3. Product acceptance criteria
 
 | # | Criterion | How it is checked |

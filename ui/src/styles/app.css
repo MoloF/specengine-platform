@@ -4466,6 +4466,19 @@ mark {
   font-size: var(--font-size-body);
 }
 
+/* Row 5's coverage per relation group (docs/features/claims-coverage.md "Data"): a line per group in
+   words, the percent as the daemon gives it; no colour, no bar, so no threshold is implied. */
+.health-coverage {
+  display: grid;
+  gap: var(--space-050);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-variant-numeric: tabular-nums;
+}
+
 .health-amendments-more {
   display: flex;
   flex-wrap: wrap;

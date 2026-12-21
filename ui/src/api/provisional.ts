@@ -1229,12 +1229,38 @@ export interface AssumedNode {
   proposals: string[];
 }
 
-/** Row 5's counts: the rules, the nodes they select, those bound and unbound. Source: `docs/features/health-code.md` "Data". */
+/**
+ * Row 5's counts: the rules, the nodes they select, those bound and unbound; `coverage` last, always
+ * present (`counts` itself null unless `measured`). Source: `docs/features/health-code.md` "Data";
+ * `coverage` since `docs/features/claims-coverage.md` "Data".
+ */
 export interface UnboundCounts {
   rules: number;
   selected: number;
   bound: number;
   unbound: number;
+  coverage: UnboundCoverage;
+}
+
+/**
+ * Row 5's coverage per relation group: `code` (the implementing and configuring markers), `tests`
+ * (the verifying ones); a group null when no rule selecting a node lists a relation of it, never 0.
+ * Source: `docs/features/claims-coverage.md` "Data".
+ */
+export interface UnboundCoverage {
+  code: CoverageGroup | null;
+  tests: CoverageGroup | null;
+}
+
+/**
+ * One relation group's coverage: `selected` (at least 1) the nodes a rule listing a group relation
+ * selects, `bound` those a marker of such a relation binds, `percent` floor(bound * 100 / selected),
+ * an integer 0 to 100 shown as given, never computed here. Source: `docs/features/claims-coverage.md` "Data".
+ */
+export interface CoverageGroup {
+  selected: number;
+  bound: number;
+  percent: number;
 }
 
 /**
@@ -1680,10 +1706,44 @@ export interface BundleItem {
  */
 export type BundleBindingRow = BindingRow & { tokens_est: number };
 
+/** The marker relations that claim a node: `implements`, `configures`, a node-resolving `assumes`; any other word kept, shown raw. Source: `docs/features/bundle-claims.md` "Data". */
+export type KnownClaimRelation = "implements" | "configures" | "assumes";
+
+/** A claim's relation as sent. Source: `docs/features/bundle-claims.md` "Data". */
+export type ClaimRelation = KnownClaimRelation | Unlisted;
+
+/** Where a claim sits: on, around or within a bound item, else elsewhere in a bound file; any other word kept, shown raw. Source: `docs/features/bundle-claims.md` "Data". */
+export type KnownClaimScope = "same_item" | "same_file";
+
+/** A claim's scope as sent. Source: `docs/features/bundle-claims.md` "Data". */
+export type ClaimScope = KnownClaimScope | Unlisted;
+
 /**
- * The ten layers in print order, each `[]` when empty; `bindings` (5) and `tests` (9) hold code
- * binding rows, not nodes, both empty without `[code]`. Sources: `docs/canon/spec-cli-bundle.md` "Layers", "Output";
- * `docs/features/bundle-bindings.md` "Layers 5 and 9".
+ * A claim node's first site: its claiming marker's row (`symbol`, `item_kind` and `line` null when
+ * keyless, `line` also for a module), then its claim sites in the bound files, at least 1. Source:
+ * `docs/features/bundle-claims.md` "Data".
+ */
+export interface BundleClaim {
+  relation: ClaimRelation;
+  scope: ClaimScope;
+  file: string;
+  symbol: string | null;
+  item_kind: string | null;
+  line: number | null;
+  sites: number;
+}
+
+/**
+ * A layer 11 item: the bundle item's keys (its status, via and working answer always null), then
+ * where its claim sits (12 keys); `archived` in a Tier 3 file. Source: `docs/features/bundle-claims.md` "Data".
+ */
+export type BundleClaimItem = BundleItem & { claim: BundleClaim | null };
+
+/**
+ * The eleven layers in print order, each `[]` when empty; `bindings` (5) and `tests` (9) hold code
+ * binding rows, not nodes, both empty without `[code]`; `claims` (11) the nodes the code beside the
+ * targets claims, `[]` without `[code]` or when nothing is claimed. Sources: `docs/canon/spec-cli-bundle.md` "Layers", "Output";
+ * `docs/features/bundle-bindings.md` "Layers 5 and 9"; `docs/features/bundle-claims.md` "Data".
  */
 export interface BundleLayers {
   targets: BundleItem[];
@@ -1697,13 +1757,16 @@ export interface BundleLayers {
   tests: BundleBindingRow[];
   /** Layer 10, the rules of the asked disciplines' practices, each a header and its text; `[]` without disciplines (`docs/features/department-practices.md` "Acceptance criteria", DP5). */
   practices: BundleItem[];
+  /** Layer 11, the nodes claimed on and beside the targets' bound code, each a header, where its claim sits and a document's summary (`docs/features/bundle-claims.md` "Acceptance criteria", BC8). */
+  claims: BundleClaimItem[];
 }
 
 /**
  * Something the budget left out, named for a follow-up read: a node; or, in layer `bindings` or
  * `tests`, a code row (`name` its symbol, else its file; `title` `<relation> <node>`; `path` the
- * file; `line` its line, else 1), never a tree node. Sources: `docs/canon/spec-cli-bundle.md` "Output";
- * `docs/features/bundle-bindings.md` "Layers 5 and 9".
+ * file; `line` its line, else 1), never a tree node; in layer `claims`, only the also line (`name`
+ * `also`, `title` `claim counts`), never a tree node either. Sources: `docs/canon/spec-cli-bundle.md` "Output";
+ * `docs/features/bundle-bindings.md` "Layers 5 and 9"; `docs/features/bundle-claims.md` "Data".
  */
 export interface TailEntry {
   name: string;
@@ -1715,7 +1778,33 @@ export interface TailEntry {
   layer: keyof BundleLayers | Unlisted;
 }
 
-/** `spec bundle --json`; exit 1 sets `refs`, `reason`, `notes` and leaves the rest null. Source: `docs/canon/spec-cli-bundle.md` "Output". */
+/**
+ * Layer 11's claims line and counts: `unplaced` the line's IDs (at most `CLAIMS_NAMED_MAX`), `more`
+ * the claim nodes past them, `pointer` `spec symbols --file <path>` when `more` is not 0, else null;
+ * `mentions` the same-item mentions' IDs (at most `CLAIMS_MENTIONS_MAX`) and `mentions_more` past
+ * them; `file_mentions` the same-file mentions, `unresolved` the unresolved IDs, the next the
+ * co-claims of tests' markers, each a count; zeros and `[]` when nothing; `also_placed` whether the
+ * also line (the counts) is in the body, last in layer 11: false when it was left out (a tail entry
+ * in layer `claims`, or counted in `more`) and when there is none (every count zero). Source:
+ * `docs/features/bundle-claims.md` "Data".
+ */
+export interface ClaimsSummary {
+  unplaced: string[];
+  more: number;
+  pointer: string | null;
+  mentions: string[];
+  mentions_more: number;
+  file_mentions: number;
+  unresolved: number;
+  verifies: number;
+  also_placed: boolean;
+}
+
+/**
+ * `spec bundle --json`; exit 1 sets `refs`, `reason`, `notes` and leaves the rest null. `claims_summary`
+ * after `more`, null when no code row was read. Sources: `docs/canon/spec-cli-bundle.md` "Output";
+ * `docs/features/bundle-claims.md` "Data".
+ */
 export interface BundleView {
   refs: string[];
   reason: string | null;
@@ -1731,6 +1820,8 @@ export interface BundleView {
   layers: BundleLayers | null;
   tail: TailEntry[] | null;
   more: number | null;
+  /** Layer 11's claims line and counts; null without `[code]`, when the code layer could not be read, or on exit 1 (`docs/features/bundle-claims.md` "Acceptance criteria", BC8). */
+  claims_summary: ClaimsSummary | null;
 }
 
 /**

@@ -5,6 +5,7 @@ import type {
   AssumesCounts,
   AssumesRow,
   BindingPlace,
+  CoverageGroup,
   DriftCounts,
   DriftLock,
   DriftRow,
@@ -17,6 +18,7 @@ import type {
   ShownLink,
   TestedRow,
   UnappliedAmendment,
+  UnboundCoverage,
   UnboundMarker,
   UnboundReason,
   UnboundRow,
@@ -44,6 +46,10 @@ import type { Scenario } from "./scenario";
 // row 3 as normal. not-configured: row 5 without a rule, row 4 measured. Texts stored raw, as the
 // JSON carries them: a control character in a rejection's note and in a cause, which the UI writes
 // `\u{..}` as the CLI's text does.
+// Row 5's coverage per relation group (docs/features/claims-coverage.md "Data"), wherever row 5 is
+// measured: normal both groups, the code group's bound not row 5's (a node bound by a test alone);
+// large tests at 0 % though 3 are bound (the core's floor); empty ledger-api tests null (its rule
+// lists `implements` alone), never 0. Not measured: no counts, so no coverage.
 //
 // Row 6 (docs/features/health-drift-ui.md "Data"; docs/canon/health-drift.md "Document"): normal,
 // harbor-sim measured: twelve rows of every class in verify's key order (node bytes, the relation in
@@ -347,9 +353,9 @@ function largeUnbound(): UnboundRow[] {
   return [...harborUnbound(), ...generated].sort((a, b) => byBytes(a.path, b.path) || a.line - b.line || byBytes(a.id, b.id));
 }
 
-/** Row 5 measured over `selected` nodes and `rules` rules: the rest of the selected are bound. */
-function measuredUnbound(rows: UnboundRow[], selected: number, rules: number): HealthUnbound {
-  return { state: "measured", causes: [], counts: { rules, selected, bound: selected - rows.length, unbound: rows.length }, rows };
+/** Row 5 measured over `selected` nodes and `rules` rules: the rest of the selected are bound; `coverage` per relation group as given. */
+function measuredUnbound(rows: UnboundRow[], selected: number, rules: number, coverage: UnboundCoverage): HealthUnbound {
+  return { state: "measured", causes: [], counts: { rules, selected, bound: selected - rows.length, unbound: rows.length, coverage }, rows };
 }
 
 /** harbor-sim's live nodes the two rules select, the five above among them. */
@@ -357,6 +363,30 @@ const HARBOR_SELECTED = 14;
 
 /** The generated corpus's nodes, all selected by the large scenario's third rule (src/mocks/harbor-sim/large.ts). */
 const LARGE_SELECTED = 3108;
+
+/** One relation group's coverage as the core counts it: `percent` floor(bound * 100 / selected) (docs/features/claims-coverage.md "Data"); the UI shows it as given. */
+function coverageGroup(selected: number, bound: number): CoverageGroup {
+  return { selected, bound, percent: Math.floor((bound * 100) / selected) };
+}
+
+/**
+ * harbor-sim's coverage in `normal`: code over all fourteen (both rules list `implements`), 8 bound;
+ * tests over rule 1's ten nodes (rule 2 lists `implements` alone), 3 bound, one of them by a test
+ * alone, so the code group's bound is not row 5's (docs/features/claims-coverage.md "Data").
+ */
+const HARBOR_COVERAGE: UnboundCoverage = { code: coverageGroup(HARBOR_SELECTED, 8), tests: coverageGroup(10, 3) };
+
+/**
+ * The large scenario's: its third rule lists both groups, so code over every selected node, 121
+ * bound, and tests over all but harbor-sim's four mechanics, 3 bound: under 1 %, so 0 though bound.
+ */
+const LARGE_COVERAGE: UnboundCoverage = { code: coverageGroup(HARBOR_SELECTED + LARGE_SELECTED, 121), tests: coverageGroup(HARBOR_SELECTED + LARGE_SELECTED - 4, 3) };
+
+/** `empty`'s, every selected node bound: harbor-sim's one rule lists both groups; ledger-api's `relations = ["implements"]`, so tests null, never 0. */
+const EMPTY_COVERAGE: Readonly<Record<"harbor" | "ledger", UnboundCoverage>> = {
+  harbor: { code: coverageGroup(4, 4), tests: coverageGroup(4, 2) },
+  ledger: { code: coverageGroup(2, 2), tests: null },
+};
 
 /** Why ledger-api's row 6 could not be measured in `code-cannot`: its spec.lock does not parse, as plain verify words it. */
 export const LOCK_CAUSE = "spec.lock:1: unclosed array, expected `]`";
@@ -584,7 +614,7 @@ function codeRowsOf(project: string, scenario: Scenario): Pick<HealthReport, "co
     return {
       code: codeOf(project),
       assumes: measuredAssumes([], harbor ? 4 : 2),
-      unbound: measuredUnbound([], harbor ? 4 : 2, 1),
+      unbound: measuredUnbound([], harbor ? 4 : 2, 1, harbor ? EMPTY_COVERAGE.harbor : EMPTY_COVERAGE.ledger),
     };
   }
   if (scenario === "code-cannot") {
@@ -604,7 +634,10 @@ function codeRowsOf(project: string, scenario: Scenario): Pick<HealthReport, "co
   return {
     code: codeOf(project),
     assumes: measuredAssumes(harborAssumes(), 11),
-    unbound: scenario === "large" ? measuredUnbound(largeUnbound(), HARBOR_SELECTED + LARGE_SELECTED, 3) : measuredUnbound(harborUnbound(), HARBOR_SELECTED, 2),
+    unbound:
+      scenario === "large"
+        ? measuredUnbound(largeUnbound(), HARBOR_SELECTED + LARGE_SELECTED, 3, LARGE_COVERAGE)
+        : measuredUnbound(harborUnbound(), HARBOR_SELECTED, 2, HARBOR_COVERAGE),
   };
 }
 

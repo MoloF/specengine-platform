@@ -12,9 +12,10 @@ use super::graph::spec30;
 use super::{Run, spec};
 
 /// The JSON keys of the layers, in print order (spec, Data); `practices`
-/// last since docs/features/department-practices.md (ADR-0084, layer 10,
-/// `[]` without `--discipline`).
-pub const LAYERS: [&str; 10] = [
+/// since docs/features/department-practices.md (ADR-0084, layer 10, `[]`
+/// without `--discipline`); `claims` last since
+/// docs/features/bundle-claims.md "Data" (layer 11, `[]` without `[code]`).
+pub const LAYERS: [&str; 11] = [
     "targets",
     "open_questions",
     "ancestors",
@@ -25,10 +26,13 @@ pub const LAYERS: [&str; 10] = [
     "terms",
     "tests",
     "practices",
+    "claims",
 ];
 
-/// The top-level keys of `spec bundle --json` (spec, Data).
-pub const TOP_KEYS: [&str; 13] = [
+/// The top-level keys of `spec bundle --json` (spec, Data); `claims_summary`
+/// after `more` since docs/features/bundle-claims.md "Data" (`null` when no
+/// code row was read).
+pub const TOP_KEYS: [&str; 14] = [
     "refs",
     "reason",
     "notes",
@@ -42,6 +46,7 @@ pub const TOP_KEYS: [&str; 13] = [
     "layers",
     "tail",
     "more",
+    "claims_summary",
 ];
 
 /// The keys of an item (spec, Data).
@@ -57,6 +62,50 @@ pub const ITEM_KEYS: [&str; 11] = [
     "working_answer",
     "tokens_est",
     "archived",
+];
+
+/// The keys of a layer 11 item (docs/features/bundle-claims.md "Data"): an
+/// item's, then `claim`.
+pub const CLAIM_ITEM_KEYS: [&str; 12] = [
+    "name",
+    "kind",
+    "title",
+    "path",
+    "line",
+    "form",
+    "status",
+    "via",
+    "working_answer",
+    "tokens_est",
+    "archived",
+    "claim",
+];
+
+/// The keys of a layer 11 item's `claim` (docs/features/bundle-claims.md
+/// "Data").
+pub const CLAIM_KEYS: [&str; 7] = [
+    "relation",
+    "scope",
+    "file",
+    "symbol",
+    "item_kind",
+    "line",
+    "sites",
+];
+
+/// The keys of `claims_summary` when code rows were read
+/// (docs/features/bundle-claims.md "Data"), in order; `also_placed` last
+/// since the slice's iteration 2 (the also line printed in layer 11).
+pub const CLAIMS_SUMMARY_KEYS: [&str; 9] = [
+    "unplaced",
+    "more",
+    "pointer",
+    "mentions",
+    "mentions_more",
+    "file_mentions",
+    "unresolved",
+    "verifies",
+    "also_placed",
 ];
 
 /// The keys of a tail entry (spec, Data).
